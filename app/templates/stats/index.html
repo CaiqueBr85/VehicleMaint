@@ -1,0 +1,426 @@
+{% extends "base.html" %}
+{% block title %}Estatísticas — {{ vehicle.marca }} {{ vehicle.modelo }}{% endblock %}
+
+
+{% block content %}
+<div class="vehicle-detail-page">
+<div class="vehicle-detail-shell">
+
+
+  <!-- BREADCRUMB -->
+  <div class="breadcrumb">
+    <a href="{{ url_for('vehicles.list') }}">Veículos</a>
+    <span>›</span>
+    <a href="{{ url_for('vehicles.detail', vehicle_id=vehicle.id) }}">{{ vehicle.marca }} {{ vehicle.modelo }}</a>
+    <span>›</span>
+    <span class="cur">Estatísticas</span>
+  </div>
+
+
+  <!-- HEADER -->
+  <div class="stats-header">
+    <div>
+      <h1 style="margin:0 0 4px;font-size:1.6rem;">📊 Estatísticas</h1>
+      <p style="margin:0;color:#64748b;font-size:.9rem;">
+        {{ vehicle.marca }} {{ vehicle.modelo }}
+        {% if vehicle.matricula %}· {{ vehicle.matricula }}{% endif %}
+        · {{ "{:,.0f}".format(km_atual).replace(",", " ") }} km
+      </p>
+    </div>
+    <div>
+      <a href="{{ url_for('vehicles.detail', vehicle_id=vehicle.id) }}"
+         class="btn btn-secondary">← Voltar ao veículo</a>
+      <a href="{{ url_for('stats.export_pdf', vehicle_id=vehicle.id) }}"
+        class="btn btn-primary">
+        📄 Guardar PDF
+      </a>
+    </div>
+  </div>
+
+
+  <!-- CARDS DE RESUMO GERAL -->
+  <div class="stats-cards-grid">
+
+
+    <div class="stats-card">
+      <div class="stats-card-label">Total Gasto</div>
+      <div class="stats-card-value" style="color:#00e5a0;">
+        {{ "%.2f"|format(total_gasto) }} €
+      </div>
+      <div class="stats-card-sub">combustível + manutenções</div>
+    </div>
+
+
+    <div class="stats-card">
+      <div class="stats-card-label">Custo por km</div>
+      <div class="stats-card-value">
+        {% if custo_por_km %}
+          {{ "%.2f"|format(custo_por_km) }} €
+        {% else %}
+          <span style="color:#334155;font-size:1rem;">Sem dados</span>
+        {% endif %}
+      </div>
+      <div class="stats-card-sub">euros por km rodado</div>
+    </div>
+
+
+    <div class="stats-card">
+      <div class="stats-card-label">Média Mensal</div>
+      <div class="stats-card-value">
+        {% if custo_medio_mes %}
+          {{ "%.2f"|format(custo_medio_mes) }} €
+        {% else %}
+          <span style="color:#334155;font-size:1rem;">Sem dados</span>
+        {% endif %}
+      </div>
+      <div class="stats-card-sub">custo médio por mês</div>
+    </div>
+
+
+    <div class="stats-card">
+      <div class="stats-card-label">Abastecimentos</div>
+      <div class="stats-card-value" style="color:#a78bfa;">
+        {{ num_abastecimentos }}
+      </div>
+      <div class="stats-card-sub">
+        {{ "%.2f"|format(total_litros) }} L · {{ "%.2f"|format(total_gasto_fuel) }} €
+      </div>
+    </div>
+
+
+    <div class="stats-card">
+      <div class="stats-card-label">Manutenções</div>
+      <div class="stats-card-value" style="color:#f59e0b;">
+        {{ num_manutencoes }}
+      </div>
+      <div class="stats-card-sub">
+        {{ "%.2f"|format(total_gasto_maint) }} € no total
+      </div>
+    </div>
+
+
+  </div>
+
+
+  <!-- DUAS COLUNAS: COMBUSTÍVEL + MANUTENÇÕES -->
+  <div class="stats-two-col">
+
+
+    <!-- CARD COMBUSTÍVEL -->
+    <div class="stats-card" style="padding:24px;">
+      <div class="stats-chart-label">⛽ Combustível</div>
+      <div style="display:flex;flex-direction:column;gap:12px;">
+
+
+        {% set fuel_rows = [
+          ('Total gasto',    total_gasto_fuel,    '%.2f', ' €',       '#a78bfa'),
+          ('Total de litros',total_litros,         '%.2f', ' L',       ''),
+          ('Preço médio/L',  preco_medio_litro,    '%.2f', ' €',       ''),
+          ('Consumo médio',  media_consumo,        '%.2f', ' L/100km', ''),
+          ('Eficiência',     km_por_litro,         '%.2f', ' km/L',    ''),
+          ('Melhor consumo', melhor_consumo,       '%.2f', ' L/100km', '#22c55e'),
+          ('Pior consumo',   pior_consumo,         '%.2f', ' L/100km', '#ef4444'),
+        ] %}
+
+
+        {% for label, val, fmt, unit, cor in fuel_rows %}
+          {% set is_last = loop.last %}
+          <div style="display:flex;justify-content:space-between;align-items:center;
+                      {% if not is_last %}padding-bottom:12px;border-bottom:1px solid #1e2740;{% endif %}">
+            <span style="color:#94a3b8;font-size:.88rem;">{{ label }}</span>
+            <strong {% if cor %}style="color:{{ cor }}"{% endif %}>
+              {% if val %}{{ fmt|format(val|float) }}{{ unit }}{% else %}—{% endif %}
+            </strong>
+          </div>
+        {% endfor %}
+
+
+      </div>
+    </div>
+
+
+    <!-- CARD MANUTENÇÕES -->
+    <div class="stats-card" style="padding:24px;">
+      <div class="stats-chart-label">🔧 Manutenções</div>
+      <div style="display:flex;flex-direction:column;gap:12px;">
+
+
+        <div style="display:flex;justify-content:space-between;align-items:center;
+                    padding-bottom:12px;border-bottom:1px solid #1e2740;">
+          <span style="color:#94a3b8;font-size:.88rem;">Total gasto</span>
+          <strong style="color:#f59e0b;">{{ "%.2f"|format(total_gasto_maint) }} €</strong>
+        </div>
+
+
+        <div style="display:flex;justify-content:space-between;align-items:center;
+                    padding-bottom:12px;border-bottom:1px solid #1e2740;">
+          <span style="color:#94a3b8;font-size:.88rem;">Nº de manutenções</span>
+          <strong>{{ num_manutencoes }}</strong>
+        </div>
+
+
+        <div style="display:flex;justify-content:space-between;align-items:center;
+                    padding-bottom:12px;border-bottom:1px solid #1e2740;">
+          <span style="color:#94a3b8;font-size:.88rem;">Intervalo médio</span>
+          <strong>
+            {% if intervalo_medio_km %}
+              {{ "{:,.0f}".format(intervalo_medio_km).replace(",", " ") }} km
+            {% else %}—{% endif %}
+          </strong>
+        </div>
+
+
+        <div style="display:flex;justify-content:space-between;align-items:center;
+                    padding-bottom:12px;border-bottom:1px solid #1e2740;">
+          <span style="color:#94a3b8;font-size:.88rem;">Mais cara</span>
+          <div style="text-align:right;">
+            {% if maint_mais_cara %}
+              <div style="font-weight:700;color:#ef4444;">
+                {{ "%.2f"|format(maint_mais_cara.custo|float) }} €
+              </div>
+              <div style="font-size:.78rem;color:#64748b;">
+                {{ maint_mais_cara.nome or
+                   (maint_mais_cara.plan.nome if maint_mais_cara.plan else '—') }}
+              </div>
+            {% else %}—{% endif %}
+          </div>
+        </div>
+
+
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <span style="color:#94a3b8;font-size:.88rem;">Última manutenção</span>
+          <strong>
+            {% if manutencoes %}
+              {{ manutencoes[-1].data.strftime('%d/%m/%Y') }}
+            {% else %}—{% endif %}
+          </strong>
+        </div>
+
+
+      </div>
+    </div>
+
+
+  </div>
+
+
+  <!-- GRÁFICO 1 — Consumo ao longo do tempo -->
+  {% if grafico_consumo.labels %}
+  <div class="stats-chart-card">
+    <div class="stats-chart-label">📈 Consumo ao longo do tempo (L/100km)</div>
+    <canvas id="grafico-consumo" height="90"></canvas>
+  </div>
+  {% endif %}
+
+
+  <!-- GRÁFICO 2 — Custo por abastecimento -->
+  {% if grafico_custos_fuel.labels %}
+  <div class="stats-chart-card">
+    <div class="stats-chart-label">💸 Custo por abastecimento (€)</div>
+    <canvas id="grafico-custos-fuel" height="90"></canvas>
+  </div>
+  {% endif %}
+
+
+  <!-- GRÁFICO 3 — Custo mensal total -->
+  {% if grafico_mensal.labels %}
+  <div class="stats-chart-card">
+    <div class="stats-chart-label">📅 Custo total mensal (€)</div>
+    <canvas id="grafico-mensal" height="90"></canvas>
+  </div>
+  {% endif %}
+
+
+  <!-- GRÁFICO 4 — Pizza distribuição de custos -->
+  {% if total_gasto > 0 %}
+  <div class="stats-pizza-card">
+    <div>
+      <div class="stats-chart-label">🥧 Distribuição de Custos</div>
+      <canvas id="grafico-pizza" height="220"></canvas>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:16px;">
+
+
+      <div style="display:flex;align-items:center;gap:12px;">
+        <div style="width:14px;height:14px;border-radius:50%;
+                    background:#a78bfa;flex-shrink:0;"></div>
+        <div>
+          <div style="font-size:.88rem;color:#94a3b8;">Abastecimentos</div>
+          <div style="font-weight:700;font-size:1.1rem;">
+            {{ "%.2f"|format(total_gasto_fuel) }} €
+          </div>
+          <div style="font-size:.78rem;color:#64748b;">
+            {{ "%.2f"|format(total_gasto_fuel / total_gasto * 100) }}% do total
+          </div>
+        </div>
+      </div>
+
+
+      <div style="display:flex;align-items:center;gap:12px;">
+        <div style="width:14px;height:14px;border-radius:50%;
+                    background:#f59e0b;flex-shrink:0;"></div>
+        <div>
+          <div style="font-size:.88rem;color:#94a3b8;">Manutenções</div>
+          <div style="font-weight:700;font-size:1.1rem;">
+            {{ "%.2f"|format(total_gasto_maint) }} €
+          </div>
+          <div style="font-size:.78rem;color:#64748b;">
+            {{ "%.2f"|format(total_gasto_maint / total_gasto * 100) }}% do total
+          </div>
+        </div>
+      </div>
+
+
+      <div style="border-top:1px solid #1e2740;padding-top:16px;
+                  display:flex;align-items:center;gap:12px;">
+        <div style="width:14px;height:14px;border-radius:50%;
+                    background:#00e5a0;flex-shrink:0;"></div>
+        <div>
+          <div style="font-size:.88rem;color:#94a3b8;">Total</div>
+          <div style="font-weight:800;font-size:1.2rem;color:#00e5a0;">
+            {{ "%.2f"|format(total_gasto) }} €
+          </div>
+        </div>
+      </div>
+
+
+    </div>
+  </div>
+  {% endif %}
+
+
+</div>
+</div>
+{% endblock %}
+
+
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script>
+  Chart.defaults.color          = '#64748b';
+  Chart.defaults.borderColor    = '#1e2740';
+  Chart.defaults.backgroundColor = 'transparent';
+
+
+  {% if grafico_consumo.labels %}
+  new Chart(document.getElementById('grafico-consumo'), {
+    type: 'line',
+    data: {
+      labels: {{ grafico_consumo.labels | tojson }},
+      datasets: [{
+        label: 'L/100km',
+        data: {{ grafico_consumo.valores | tojson }},
+        borderColor: '#00e5a0',
+        backgroundColor: 'rgba(0,229,160,.08)',
+        borderWidth: 2,
+        pointBackgroundColor: '#00e5a0',
+        pointRadius: 4,
+        tension: 0.3,
+        fill: true
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { label: ctx => ctx.parsed.y.toFixed(2) + ' L/100km' } }
+      },
+      scales: {
+        y: { beginAtZero: false, grid: { color: '#1e2740' }, ticks: { callback: v => v.toFixed(2) + ' L' } },
+        x: { grid: { color: '#1e2740' } }
+      }
+    }
+  });
+  {% endif %}
+
+
+  {% if grafico_custos_fuel.labels %}
+  new Chart(document.getElementById('grafico-custos-fuel'), {
+    type: 'bar',
+    data: {
+      labels: {{ grafico_custos_fuel.labels | tojson }},
+      datasets: [{
+        label: 'Custo (€)',
+        data: {{ grafico_custos_fuel.valores | tojson }},
+        backgroundColor: 'rgba(167,139,250,.7)',
+        borderColor: '#a78bfa',
+        borderWidth: 1,
+        borderRadius: 6
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { label: ctx => ctx.parsed.y.toFixed(2) + ' €' } }
+      },
+      scales: {
+        y: { beginAtZero: true, grid: { color: '#1e2740' }, ticks: { callback: v => v.toFixed(2) + ' €' } },
+        x: { grid: { color: '#1e2740' } }
+      }
+    }
+  });
+  {% endif %}
+
+
+  {% if grafico_mensal.labels %}
+  new Chart(document.getElementById('grafico-mensal'), {
+    type: 'bar',
+    data: {
+      labels: {{ grafico_mensal.labels | tojson }},
+      datasets: [{
+        label: 'Custo mensal (€)',
+        data: {{ grafico_mensal.valores | tojson }},
+        backgroundColor: 'rgba(0,229,160,.6)',
+        borderColor: '#00e5a0',
+        borderWidth: 1,
+        borderRadius: 6
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { label: ctx => ctx.parsed.y.toFixed(2) + ' €' } }
+      },
+      scales: {
+        y: { beginAtZero: true, grid: { color: '#1e2740' }, ticks: { callback: v => v.toFixed(2) + ' €' } },
+        x: { grid: { color: '#1e2740' } }
+      }
+    }
+  });
+  {% endif %}
+
+
+  {% if total_gasto > 0 %}
+  new Chart(document.getElementById('grafico-pizza'), {
+    type: 'doughnut',
+    data: {
+      labels: {{ grafico_pizza.labels | tojson }},
+      datasets: [{
+        data: {{ grafico_pizza.valores | tojson }},
+        backgroundColor: ['rgba(167,139,250,.8)', 'rgba(245,158,11,.8)'],
+        borderColor:     ['#a78bfa', '#f59e0b'],
+        borderWidth: 2,
+        hoverOffset: 8
+      }]
+    },
+    options: {
+      responsive: true,
+      cutout: '65%',
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label: ctx => ctx.label + ': ' + ctx.parsed.toFixed(2) + ' €'
+          }
+        }
+      }
+    }
+  });
+  {% endif %}
+
+
+</script>
+{% endblock %}

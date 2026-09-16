@@ -1,0 +1,432 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="container">
+  <div class="breadcrumb">
+    <a href="{{ url_for('vehicles.list') }}">Veículos</a>
+    <span>›</span>
+    <span class="cur">{{ 'Editar Veículo' if vehicle else 'Adicionar Veículo' }}</span>
+  </div>
+
+  <div class="page-header">
+    <h1>{{ 'Editar Veículo' if vehicle else 'Adicionar Veículo' }}</h1>
+    <div class="page-desc">Preencha os dados do seu veículo para começar a gerir a manutenção</div>
+  </div>
+
+  {% if error %}
+  <div  class="alert-box error">⚠️ {{ error }}</div>
+  {% endif %}
+
+  <form class="form-card" method="POST" id="vehicle-form">
+    <div class="form-section">
+        <div class="section-title"><span class="section-icon">📋</span>INFORMAÇÕES BÁSICAS</div><br>
+        <div class="form-grid">
+            <div class="form-group">
+            <label>Tipo de Veículo <span class="required">*</span></label>
+            <select name="tipo" id="f-tipo" required>
+                <option value="">Selecionar...</option>
+                <option value="moto" {{ 'selected' if vehicle and vehicle.tipo == 'moto' else '' }}>Mota</option>
+                <option value="carro" {{ 'selected' if vehicle and vehicle.tipo == 'carro' else '' }}>Carro</option>
+                <option value="suv" {{ 'selected' if vehicle and vehicle.tipo == 'suv' else '' }}>SUV</option>
+                <option value="carrinha" {{ 'selected' if vehicle and vehicle.tipo == 'carrinha' else '' }}>Carrinha</option>
+                <option value="outro" {{ 'selected' if vehicle and vehicle.tipo == 'outro' else '' }}>Outro</option>
+            </select>
+            </div>
+            <div class="form-group">
+            <label>Marca <span class="required">*</span></label>
+            <select name="marca" id="f-marca" required>
+                <option value="">Selecionar tipo primeiro...</option>
+            </select>
+            </div>
+            <div class="form-group">
+            <label>Modelo <span class="required">*</span></label>
+            <select name="modelo" id="f-modelo" required>
+                <option value="">Selecionar marca primeiro...</option>
+            </select>
+            </div>
+            <div class="form-group">
+            <label>Ano <span class="required">*</span></label>
+            <input type="number" name="ano" placeholder="{{ ano_atual }}" min="1950" max="{{ ano_atual }}" value="{{ vehicle.ano if vehicle else '' }}" required>
+            </div>
+        </div>
+        </div>
+
+    <div class="form-section">
+        <div class="section-title"><span class="section-icon">🔖</span>IDENTIFICAÇÃO</div><br>
+        <div class="form-grid">
+            <div class="form-group">
+              <label>Matrícula</label>
+              <input type="text"
+                    name="matricula"
+                    id="matricula"
+                    value="{{ vehicle.matricula if vehicle and vehicle.matricula else '' }}"
+                    placeholder="AA-00-AA"
+                    maxlength="15"
+                    autocomplete="off"
+                    oninput="formatarMatricula(this)">
+              <div class="input-hint">Formato: letras, números e hífens. Máx. 15 caracteres.</div>
+              <div id="matricula-error" style="display:none;font-size:.78rem;color:#ef4444;margin-top:4px;"></div>
+            </div>
+            <div class="form-group">
+            <label>Cor</label>
+            <select name="cor" id="f-cor">
+                <option value="">Selecionar...</option>
+                {% for c in [
+                    'Branco',
+                    'Preto',
+                    'Cinzento',
+                    'Prata',
+                    'Azul',
+                    'Vermelho',
+                    'Verde',
+                    'Amarelo',
+                    'Laranja',
+                    'Castanho/Bege',
+                    'Dourado',
+                    'Outro / Personalizado'
+                ] %}
+                <option value="{{ c }}" {{ 'selected' if vehicle and vehicle.cor == c else '' }}>{{ c }}</option>
+                {% endfor %}
+            </select>
+            </div>
+        </div>
+    </div>
+
+    <div class="form-section">
+      <div class="section-title"><span class="section-icon">⚙️</span>ESPECIFICAÇÕES</div><br>
+      <div class="form-grid">
+        <div class="form-group">
+          <label>Tipo de Combustível <span class="required">*</span></label>
+          <select name="combustivel" required>
+            <option value="">Selecionar...</option>
+            {% for op in ['Gasolina','Diesel','Elétrico','Híbrido'] %}
+            <option value="{{ op }}" {{ 'selected' if vehicle and vehicle.combustivel == op else '' }}>{{ op }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        {% if not vehicle %}
+        <div class="form-group">
+          <label>Odómetro Atual (km)</label>
+          <input type="number" name="odometro" id="f-odometro" placeholder="0" min="0" max="9999999">
+          <div class="input-hint">Quilometragem atual do veículo</div>
+        </div>
+        <div class="form-group hidden" id="grupo-data-odo" style="margin-top:8px">
+            <label for="f-ultimo-data">Data do Odómetro <span class="required">*</span></label>
+            <input type="date" id="f-odometro-data" name="odometro_data"
+                  max="{{ hoje }}" value="{{ request.form.get('odometro_data', '') }}">
+            <div class="input-hint">Data em que foi registada a quilometragem</div>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+
+   <div class="vehicle-preview" id="prev-card">
+    <div class="preview-title">PRÉ-VISUALIZAÇÃO</div>
+        <div class="preview-card">
+            <div class="preview-icon" id="prev-icon">
+                <span class="preview-icon-emoji" id="prev-emoji">🚗</span>
+                <span class="preview-icon-color" id="prev-color-dot"></span>
+            </div>
+            <div class="preview-info">
+                <h3 id="prev-name">{{ vehicle.marca + ' ' + vehicle.modelo if vehicle else 'O seu veículo' }}</h3>
+
+                <div class="preview-meta">
+                    <div class="preview-plate" id="prev-plate">
+                        {{ vehicle.matricula if vehicle and vehicle.matricula else '—' }}
+                    </div>
+                </div>
+
+                <div class="preview-extra" id="prev-extra">
+                    <span id="prev-tipo">Tipo: {{ vehicle.tipo if vehicle and vehicle.tipo else '—' }}</span> ·
+                    <span id="prev-cor">Cor: {{ vehicle.cor if vehicle and vehicle.cor else '—' }}</span> ·
+                    <span id="prev-odo">Odómetro: {{ "{:,.0f}".format(km_value).replace(",", " ") }} km</span> ·
+                    <span id="prev-ano">Ano: {{ vehicle.ano if vehicle and vehicle.ano else '—' }}</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="form-actions">
+      <a href="{{ url_for('vehicles.list') }}" class="btn btn-secondary">Cancelar</a>
+      <button type="submit" class="btn btn-primary">{{ 'Guardar Alterações' if vehicle else 'Guardar Veículo' }}</button>
+    </div>
+  </form>
+</div>
+
+<script>
+const dadosVeiculos = {
+  'moto': {
+    marcas: ['Benelli','Honda','Yamaha','Kawasaki','Suzuki','BMW','Ducati','KTM','Triumph','Royal Enfield','Harley-Davidson','Aprilia','MV Agusta','Husqvarna','Beta'],
+    modelos: {
+      'Benelli':        ['302S','502C','752S','TNT 600','Leoncino 500','TRK 502'],
+      'Honda':          ['CB650R','CB500F','CB500X','CBR600RR','CBR1000RR','NC750X','Africa Twin','Hornet','PCX 125'],
+      'Yamaha':         ['MT-07','MT-09','MT-03','R1','R6','R3','Tracer 9','Ténéré 700','XMAX 300','NMAX 125'],
+      'Kawasaki':       ['Z900','Z650','Z400','Ninja 400','Ninja 650','Ninja ZX-10R','Versys 650','Versys 1000','ZX-6R'],
+      'Suzuki':         ['GSX-R750','GSX-S750','V-Strom 650','V-Strom 1050','SV650','Hayabusa','GSX-8S'],
+      'BMW':            ['S1000RR','R1250GS','F900R','F850GS','M1000RR','R1250R','G310R'],
+      'Ducati':         ['Monster','Panigale V4','Streetfighter V4','Multistrada V4','Scrambler','SuperSport'],
+      'KTM':            ['Duke 390','Duke 790','Duke 890','1290 Super Duke','Adventure 390','Adventure 890'],
+      'Triumph':        ['Street Triple','Speed Triple','Tiger 900','Bonneville','Scrambler 1200','Trident 660'],
+      'Royal Enfield':  ['Classic 350','Meteor 350','Himalayan','Interceptor 650','Continental GT 650'],
+      'Harley-Davidson':['Sportster','Iron 883','Fat Boy','Street Glide','Road King','Pan America'],
+      'Aprilia':        ['RS660','Tuono 660','RSV4','Tuono V4','SX 125','RX 125'],
+      'MV Agusta':      ['Brutale 800','F3 800','Dragster 800','Turismo Veloce'],
+      'Husqvarna':      ['Svartpilen 401','Vitpilen 401','Norden 901'],
+      'Beta':           ['RR 125','RR 250','RR 300','RR 350','RR 430','RR 480'],
+    }
+  },
+  'carro': {
+    marcas: ['Ford','Volkswagen','Renault','Peugeot','Toyota','Hyundai','Kia','Seat','Opel','Fiat','Mercedes-Benz','Audi','Volvo','Nissan','Mitsubishi','Mazda','Citroën','BMW','Honda','Suzuki'],
+    modelos: {
+      'Ford':           ['Focus','Fiesta','Mustang','Ranger','Kuga','Puma','Galaxy','EcoSport'],
+      'Volkswagen':     ['Golf','Polo','Passat','Tiguan','T-Roc','ID.3','ID.4','Arteon'],
+      'Renault':        ['Clio','Megane','Captur','Kadjar','Arkana','Zoe','Scenic','Talisman'],
+      'Peugeot':        ['208','308','3008','5008','2008','508','e-208','e-2008'],
+      'Toyota':         ['Yaris','Corolla','RAV4','Aygo','C-HR','Land Cruiser','Hilux','Prius'],
+      'Hyundai':        ['i20','i30','Tucson','Kona','Santa Fe','IONIQ 5','i10'],
+      'Kia':            ['Picanto','Rio','Ceed','Sportage','Sorento','EV6','Stonic'],
+      'Seat':           ['Ibiza','Leon','Arona','Ateca','Tarraco','Mii'],
+      'Opel':           ['Corsa','Astra','Insignia','Crossland','Grandland','Mokka'],
+      'Fiat':           ['500','Panda','Tipo','Bravo','Doblo','500X'],
+      'Mercedes-Benz':  ['A-Class','C-Class','E-Class','GLA','GLC','GLE','CLA','EQA'],
+      'Audi':           ['A1','A3','A4','A6','Q3','Q5','Q7','TT','e-tron'],
+      'Volvo':          ['XC40','XC60','XC90','S60','V60','V90','C40'],
+      'Nissan':         ['Micra','Juke','Qashqai','X-Trail','Leaf','Navara'],
+      'Mitsubishi':     ['ASX','Outlander','Eclipse Cross','L200','Colt'],
+      'Mazda':          ['Mazda2','Mazda3','Mazda6','CX-3','CX-5','CX-30','MX-5'],
+      'Citroën':        ['C1','C3','C4','C5 Aircross','Berlingo','C3 Aircross'],
+      'BMW':            ['Serie 1','Serie 3','Serie 5','X1','X3','X5','M3','M5'],
+      'Honda':          ['Civic','Jazz','HR-V','CR-V','e:Ny1'],
+      'Suzuki':         ['Swift','Vitara','S-Cross','Jimny','Ignis'],
+    }
+  },
+  'carrinha': {
+    marcas: ['Volkswagen','Ford','Mercedes-Benz','Renault','Peugeot','Citroën','Fiat','Opel','Toyota','Nissan'],
+    modelos: {
+      'Volkswagen':     ['Transporter','Crafter','Caddy','Multivan'],
+      'Ford':           ['Transit','Transit Connect','Transit Custom','Tourneo'],
+      'Mercedes-Benz':  ['Sprinter','Vito','Viano','Citan'],
+      'Renault':        ['Master','Trafic','Kangoo','Express'],
+      'Peugeot':        ['Boxer','Expert','Partner','Rifter'],
+      'Citroën':        ['Jumper','Dispatch','Berlingo','Jumpy'],
+      'Fiat':           ['Ducato','Scudo','Doblo Cargo','Fiorino'],
+      'Opel':           ['Movano','Vivaro','Combo','Zafira Life'],
+      'Toyota':         ['HiAce','ProAce','ProAce City'],
+      'Nissan':         ['NV400','NV300','NV200','Primastar'],
+    }
+  },
+  'suv': {
+    marcas: ['Toyota','BMW','Mercedes-Benz','Audi','Volkswagen','Ford','Hyundai','Kia','Nissan','Jeep','Land Rover','Volvo'],
+    modelos: {
+      'Toyota':         ['RAV4','Land Cruiser','C-HR','Yaris Cross'],
+      'BMW':            ['X1','X3','X5','X6','X7','iX'],
+      'Mercedes-Benz':  ['GLA','GLC','GLE','GLS','EQC'],
+      'Audi':           ['Q3','Q5','Q7','Q8','e-tron'],
+      'Volkswagen':     ['Tiguan','Touareg','T-Cross','T-Roc','ID.4'],
+      'Ford':           ['Kuga','EcoSport','Explorer','Puma'],
+      'Hyundai':        ['Tucson','Santa Fe','Kona','IONIQ 5'],
+      'Kia':            ['Sportage','Sorento','Stonic','EV6'],
+      'Nissan':         ['Qashqai','X-Trail','Juke','Ariya'],
+      'Jeep':           ['Renegade','Compass','Wrangler','Cherokee','Grand Cherokee'],
+      'Land Rover':     ['Defender','Discovery','Range Rover','Freelander','Evoque'],
+      'Volvo':          ['XC40','XC60','XC90','C40'],
+    }
+  },
+  'outro': {
+    marcas: ['Outro'],
+    modelos: { 'Outro': ['Outro'] }
+  }
+};
+
+const icons = { moto:'🏍️', carro:'🚗', carrinha:'🛻', suv:'🚙', outro:'🚗' };
+const prevEmoji    = document.getElementById('prev-emoji');
+const prevColorDot = document.getElementById('prev-color-dot');
+const tipoSelect      = document.getElementById('f-tipo');
+const marcaSelect     = document.getElementById('f-marca');
+const modeloSelect    = document.getElementById('f-modelo');
+const prevName        = document.getElementById('prev-name');
+const prevPlate       = document.getElementById('prev-plate');
+const prevIcon        = document.getElementById('prev-icon');
+const matriculaInput  = document.getElementById('matricula');
+const corSelect       = document.getElementById('f-cor');
+const prevCard        = document.getElementById('prev-card');
+const prevTipoSpan    = document.getElementById('prev-tipo');
+const prevCorSpan     = document.getElementById('prev-cor');
+const odometroInput   = document.getElementById('f-odometro');
+const prevOdoSpan     = document.getElementById('prev-odo');
+const anoInput        = document.querySelector('input[name="ano"]');
+const prevAnoSpan     = document.getElementById('prev-ano');
+
+const editTipo        = "{{ vehicle.tipo if vehicle else '' }}";
+const editMarca       = "{{ vehicle.marca if vehicle else '' }}";
+const editModelo      = "{{ vehicle.modelo if vehicle else '' }}";
+
+function populateMarcas(tipo, selectedMarca = '') {
+  marcaSelect.innerHTML  = '<option value="">Selecionar...</option>';
+  modeloSelect.innerHTML = '<option value="">Selecionar marca primeiro...</option>';
+  if (!dadosVeiculos[tipo]) return;
+  dadosVeiculos[tipo].marcas.forEach(m => {
+    const opt = document.createElement('option');
+    opt.value = m;
+    opt.textContent = m;
+    if (m === selectedMarca) opt.selected = true;
+    marcaSelect.appendChild(opt);
+  });
+}
+
+function populateModelos(tipo, marca, selectedModelo = '') {
+  modeloSelect.innerHTML = '<option value="">Selecionar modelo...</option>';
+  const lista = dadosVeiculos[tipo]?.modelos[marca] || [];
+  lista.forEach(m => {
+    const opt = document.createElement('option');
+    opt.value = m;
+    opt.textContent = m;
+    if (m === selectedModelo) opt.selected = true;
+    modeloSelect.appendChild(opt);
+  });
+}
+
+function normalizarCor(cor) {
+  if (!cor) return '';
+  return cor.toLowerCase();
+}
+
+function mapCorToHex(cor) {
+  const c = normalizarCor(cor);
+
+  if (c === 'preto')             return '#020617';
+  if (c === 'branco')            return '#e5e7eb';
+  if (c === 'cinzento')          return '#6b7280';
+  if (c === 'prata')             return '#9ca3af';
+  if (c === 'azul')              return '#2563eb';
+  if (c === 'vermelho')          return '#ef4444';
+  if (c === 'verde')             return '#22c55e';
+  if (c === 'amarelo')           return '#eab308';
+  if (c === 'laranja')           return '#f97316';
+  if (c === 'castanho/bege')     return '#b45309';
+  if (c === 'dourado')           return '#facc15';
+
+  // "Outro / Personalizado" ou vazio
+  return '#4b5563';
+}
+const currentKmValue = {{ km_value|default(0)|tojson }};
+
+function updatePreview() {
+  const tipo   = tipoSelect.value || 'outro';
+  const marca  = marcaSelect.value || '';
+  const modelo = modeloSelect.value || '';
+  const cor    = corSelect ? (corSelect.value || '') : '';
+  const mat    = matriculaInput ? (matriculaInput.value || '') : '';
+  const odo    = odometroInput ? (odometroInput.value || '') : '';
+  const ano    = anoInput ? (anoInput.value || '') : '';
+
+  prevName.textContent = (marca + ' ' + modelo).trim() || 'O seu veículo';
+  prevPlate.textContent = mat || '—';
+
+  prevTipoSpan.textContent = 'Tipo: ' + (tipoSelect.options[tipoSelect.selectedIndex]?.text || '—');
+  prevAnoSpan.textContent = 'Ano: ' + (ano || '—');
+  prevCorSpan.textContent = 'Cor: ' + (cor || '—');
+
+  const kmPreview = odo ? Number(odo).toLocaleString('pt-PT') + ' km'
+                        : (currentKmValue ? Number(currentKmValue).toLocaleString('pt-PT') + ' km' : '—');
+  prevOdoSpan.textContent = 'Odómetro: ' + kmPreview;
+
+
+  prevEmoji.textContent = icons[tipo] || '🚗';
+  prevColorDot.style.background = mapCorToHex(cor);
+}
+
+tipoSelect.addEventListener('change', function() {
+  populateMarcas(this.value, editMarca);
+  updatePreview();
+});
+
+marcaSelect.addEventListener('change', function() {
+  populateModelos(tipoSelect.value, this.value);
+  updatePreview();
+});
+
+modeloSelect.addEventListener('change', updatePreview);
+if (matriculaInput)  matriculaInput.addEventListener('input', updatePreview);
+if (corSelect)       corSelect.addEventListener('change', updatePreview);
+if (odometroInput)   odometroInput.addEventListener('input', updatePreview);
+if (anoInput)        anoInput.addEventListener('input', updatePreview);
+
+// modo editar
+if (editTipo) {
+  tipoSelect.value = editTipo;
+  populateMarcas(editTipo, editMarca);
+  if (editMarca) populateModelos(editTipo, editMarca, editModelo);
+}
+
+function formatarMatricula(input) {
+  // Converte para maiúsculas e remove caracteres inválidos
+  let val = input.value.toUpperCase().replace(/[^A-Z0-9\-]/g, '');
+
+  // Limita a 15 caracteres
+  if (val.length > 15) val = val.slice(0, 15);
+
+  input.value = val;
+
+  // Validação em tempo real
+  const errorEl = document.getElementById('matricula-error');
+  if (val.length > 0 && val.length < 2) {
+    errorEl.textContent = 'Mínimo 2 caracteres.';
+    errorEl.style.display = 'block';
+    input.style.borderColor = '#ef4444';
+  } else {
+    errorEl.style.display = 'none';
+    input.style.borderColor = val.length > 0 ? '#00e5a0' : '';
+  }
+}
+
+// Validação ao submeter
+document.querySelector('form').addEventListener('submit', function(e) {
+  const matricula = document.getElementById('matricula').value.trim();
+  const errorEl  = document.getElementById('matricula-error');
+
+  if (matricula.length > 0 && matricula.length < 2) {
+    e.preventDefault();
+    errorEl.textContent = 'A matrícula deve ter pelo menos 2 caracteres.';
+    errorEl.style.display = 'block';
+    document.getElementById('matricula').focus();
+  }
+});
+
+const alertBox = document.querySelector('.alert-box.error');
+if (alertBox) {
+  setTimeout(() => {
+    alertBox.style.transition = 'opacity 0.5s';
+    alertBox.style.opacity = '0';
+    setTimeout(() => alertBox.style.display = 'none', 500);
+  }, 3000);
+}
+
+// inicial
+updatePreview();
+
+document.getElementById('vehicle-form').addEventListener('submit', function(e) {
+
+  const btn = this.querySelector('button[type="submit"]');
+  if (btn && !e.defaultPrevented) {
+    setTimeout(() => {
+      btn.disabled = true;
+      btn.style.opacity = '0.6';
+      btn.innerHTML = '⏳ A guardar...';
+    }, 0);
+  }
+});
+
+if (odometroInput) {
+  odometroInput.addEventListener('input', function() {
+    const grupoData = document.getElementById('grupo-data-odo');
+    const dataInput = document.getElementById('f-odometro-data');
+    if (grupoData && dataInput) {
+      const temValor = this.value && parseFloat(this.value) > 0;
+      grupoData.classList.toggle('hidden', !temValor);
+      dataInput.required = temValor; 
+    }
+    updatePreview();
+  });
+}
+</script>
+{% endblock %}

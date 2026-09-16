@@ -1,0 +1,80 @@
+{% extends "base_auth.html" %}
+{% block content %}
+
+<div class="main">
+  <div class="auth-wrap">
+    <div class="auth-logo">
+      <div class="auth-logo-brand"><span class="auth-logo-dot"></span>VehicleMaint</div>
+      <div class="auth-logo-sub">Gestão inteligente de manutenção de veículos</div>
+    </div>
+    <div class="auth-card">
+      <div class="auth-title">Criar Conta</div>
+      <div class="auth-sub">Preenche os teus dados para começar gratuitamente.</div>
+      <div class="info-box">
+        <div class="info-box-title">ℹ️ Conta gratuita</div>
+        <div class="info-box-text">Regista-te e gere os teus veículos, planos de manutenção e abastecimentos sem custos.</div>
+      </div>
+      {% if error %}
+      <div data-flash style="background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.3);border-radius:10px;padding:12px 16px;margin-bottom:18px;font-size:.88rem;color:#ef4444;">
+        {{ error }}
+      </div>
+      {% endif %}
+      <form method="POST">
+        <div class="form-grid">
+          <div class="form-group full">
+            <label>Nome Completo <span class="required">*</span></label>
+            <input type="text" name="nome" maxlength="100" placeholder="O teu nome completo" required>
+          </div>
+          <div class="form-group full">
+            <label>Email <span class="required">*</span></label>
+            <input type="email" name="email" maxlength="100" placeholder="caique@email.com" required>
+          </div>
+          <div class="form-group">
+            <label>Palavra-passe <span class="required">*</span></label>
+            <input type="password" name="password" maxlength="15" placeholder="Mínimo 6 caracteres, máximo 15" required minlength="6">
+            <div class="input-hint">Mínimo 6 caracteres, máximo 15</div>
+          </div>
+          <div class="form-group">
+            <label>Confirmar Palavra-passe <span class="required">*</span></label>
+            <input type="password" name="confirm_password" maxlength="15" placeholder="Repete a palavra-passe" required minlength="6">
+          </div>
+        </div>
+        
+        <button type="submit" class="btn-full">Criar Conta Gratuita</button>
+      </form>
+      <div class="auth-footer">Já tens conta? <a href="{{ url_for('auth.login') }}">Iniciar Sessão</a></div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+setTimeout(() => {
+  document.querySelectorAll('[data-flash]').forEach(el => {
+    el.style.opacity = '0';
+    setTimeout(() => el.style.display = 'none', 500);
+  });
+}, 3000);
+document.addEventListener('DOMContentLoaded', function () {
+  document.querySelectorAll('form').forEach(function (form) {
+    form.addEventListener('submit', function (e) {
+      if (!form.checkValidity()) return;
+      const btn = form.querySelector('button[type="submit"]');
+      if (btn) {
+        btn.disabled = true;
+        btn.style.opacity = '0.6';
+        btn.style.cursor = 'not-allowed';
+        btn.dataset.originalText = btn.innerHTML;
+        btn.innerHTML = '⏳ A criar conta...';
+        setTimeout(() => {
+          btn.disabled = false;
+          btn.style.opacity = '';
+          btn.style.cursor = '';
+          btn.innerHTML = btn.dataset.originalText;
+        }, 8000);
+      }
+    });
+  });
+});
+</script>
+{% endblock %}

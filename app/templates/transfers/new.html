@@ -1,0 +1,158 @@
+{% extends "base.html" %}
+{% block title %}Pedir Transferência{% endblock %}
+
+{% block content %}
+<div class="admin-page" style="max-width:640px;">
+
+  <div class="admin-header">
+    <div>
+      <div class="breadcrumb">
+      <a href="{{ url_for('vehicles.list') }}">Veículos</a>
+      <span>›</span>
+      <span class="cur">Transferência</span>
+    </div>
+      <h1>🔁 Pedir Transferência</h1>
+      <p>O utilizador destino terá de aceitar antes do veículo ser transferido.</p>
+    </div>
+  </div>
+
+  <!-- Card do veículo -->
+  <div class="transfer-vehicle-card">
+    <div class="transfer-vehicle-icon">
+      {% if vehicle.tipo == "moto" %}{% set tipo_emoji = "🏍️" %}
+      {% elif vehicle.tipo == "carro" %}{% set tipo_emoji = "🚗" %}
+      {% elif vehicle.tipo == "camiao" %}{% set tipo_emoji = "🚛" %}
+      {% elif vehicle.tipo == "furgao" %}{% set tipo_emoji = "🚐" %}
+      {% else %}{% set tipo_emoji = "🚘" %}{% endif %}
+      {{ tipo_emoji or '🚗' }}
+    </div>
+    <div>
+      <div class="transfer-vehicle-name">{{ vehicle.marca }} {{ vehicle.modelo }}</div>
+      <div class="transfer-vehicle-meta">
+        <span class="td-mono">{{ vehicle.matricula }}</span>
+        {% if vehicle.ano %}<span>· {{ vehicle.ano }}</span>{% endif %}
+      </div>
+    </div>
+  </div>
+
+  <div class="data-table-wrap" style="padding:28px;">
+    <form method="POST">
+
+      <div class="form-group">
+        <label for="dest_email">Email do destinatário <span class="required">*</span></label>
+        <input type="email" name="dest_email" id="dest_email" required
+               placeholder="utilizador@email.com"
+               autocomplete="off"
+               value="{{ prefill_email or '' }}">
+        <span class="input-hint">O utilizador tem de ter conta no VehicleMaint.</span>
+      </div>
+
+      <div class="form-group">
+        <label for="mensagem">Nota para o destinatário <span style="color:#5a6478;">(opcional)</span></label>
+        <textarea name="mensagem" id="mensagem" rows="3"
+                  placeholder="Ex: Combinámos a transferência deste veículo.">{{ request.form.get('mensagem', '') }}</textarea>
+      </div>
+
+      <!-- Caixa de confirmação — aparece ao digitar email válido -->
+      <div class="transfer-confirm-box" id="transfer-confirm" style="display:none;">
+        <div class="transfer-confirm-title">⚠️ Atenção</div>
+        <div class="transfer-confirm-text">
+          O pedido será enviado para <strong id="confirm-dest">—</strong>.
+          O veículo só muda de conta quando o utilizador <strong>aceitar</strong>.
+        </div>
+      </div>
+
+      <div class="form-actions" style="margin-top:24px;">
+        <button type="submit" class="btn btn-primary" id="btn-send" disabled>
+          📨 Enviar Pedido
+        </button>
+        <a href="{{ url_for('vehicles.list', vehicle_id=vehicle.id) }}" class="btn btn-danger">
+          Cancelar
+        </a>
+      </div>
+
+    </form>
+  </div>
+</div>
+
+<script>
+  const inp      = document.getElementById('dest_email');
+  const box      = document.getElementById('transfer-confirm');
+  const dest     = document.getElementById('confirm-dest');
+  const btn      = document.getElementById('btn-send');
+  const ownEmail = "{{ current_user.email | lower }}";
+
+  function checkEmail() {
+    const val   = inp.value.trim().toLowerCase();
+    const valid = inp.validity.valid && val !== '';
+
+    // Remove erro anterior
+    inp.setCustomValidity('');
+    inp.style.borderColor = '';
+
+    if (!valid) {
+      box.style.display = 'none';
+      btn.disabled = true;
+      return;
+    }
+
+    if (val === ownEmail) {
+      inp.style.borderColor = '#ef4444';
+      box.style.display = 'none';
+      btn.disabled = true;
+      showError('Não podes transferir para ti mesmo.');
+      return;
+    }
+
+    // Email válido e diferente do próprio
+    hideError();
+    inp.style.borderColor = '#00e5a0';
+    dest.textContent = val;
+    box.style.display = 'block';
+    btn.disabled = false;
+  }
+
+  function showError(msg) {
+    let el = document.getElementById('email-error');
+    if (!el) {
+      el = document.createElement('span');
+      el.id = 'email-error';
+      el.style.cssText = 'font-size:.78rem;color:#ef4444;margin-top:4px;display:block;';
+      inp.parentNode.appendChild(el);
+    }
+    el.textContent = msg;
+  }
+
+  function hideError() {
+    const el = document.getElementById('email-error');
+    if (el) el.textContent = '';
+  }
+
+  inp.addEventListener('input', checkEmail);
+
+  // Re-verificar se o campo já vem preenchido (após flash de erro)
+  if (inp.value.trim() !== '') checkEmail();
+
+  document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('form').forEach(function (form) {
+      form.addEventListener('submit', function (e) {
+        if (!form.checkValidity()) return;
+        const btn = form.querySelector('button[type="submit"]');
+        if (btn) {
+          btn.disabled = true;
+          btn.style.opacity = '0.6';
+          btn.style.cursor = 'not-allowed';
+          btn.dataset.originalText = btn.innerHTML;
+          btn.innerHTML = '⏳ A enviar...';
+          setTimeout(() => {
+            btn.disabled = false;
+            btn.style.opacity = '';
+            btn.style.cursor = '';
+            btn.innerHTML = btn.dataset.originalText;
+          }, 8000);
+        }
+      });
+    });
+  });
+</script>
+{% endblock %}

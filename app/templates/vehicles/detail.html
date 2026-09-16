@@ -1,0 +1,1696 @@
+{% extends "base.html" %}
+
+{% block title %}{{ vehicle.marca }} {{ vehicle.modelo }} – VehicleMaint{% endblock %}
+
+{% block content %}
+<div class="vehicle-detail-page">
+  <div class="vehicle-detail-shell">
+
+    <div class="breadcrumb">
+      <a href="{{ url_for('vehicles.list') }}">Veículos</a>
+      <span>›</span>
+      <span class="cur">{{ vehicle.marca }} {{ vehicle.modelo }}</span>
+    </div>
+
+    {# ── Emoji por tipo ── #}
+    {% set tipo = (vehicle.tipo or 'outro') %}
+    {% if tipo == 'moto' %}{% set emoji = '🏍️' %}
+    {% elif tipo == 'carro' %}{% set emoji = '🚗' %}
+    {% elif tipo == 'suv' %}{% set emoji = '🚙' %}
+    {% elif tipo == 'carrinha' %}{% set emoji = '🛻' %}
+    {% else %}{% set emoji = '🚘' %}
+    {% endif %}
+
+    {# ── Saúde de manutenção ── #}
+    {% set total_plans = plans|length %}
+    {% set ns = namespace(vencidas=0, quase=0, ok=0) %}
+    {% for p in plans %}
+      {% set st = p.get_status() %}
+      {% if st == "Vencida" %}{% set ns.vencidas = ns.vencidas + 1 %}
+      {% elif st == "QuaseVencida" %}{% set ns.quase = ns.quase + 1 %}
+      {% else %}{% set ns.ok = ns.ok + 1 %}
+      {% endif %}
+    {% endfor %}
+
+    {% if total_plans == 0 %}
+      {% set badge_class = "badge-ok" %}{% set badge_label = "● Ok" %}{% set saude = 100 %}
+    {% else %}
+      {% set saude = 100 - ((ns.vencidas * 50 + ns.quase * 25) // total_plans) %}
+      {% if ns.vencidas > 0 %}{% set badge_class = "badge-expired" %}{% set badge_label = "● Vencido" %}
+      {% elif ns.quase > 0 %}{% set badge_class = "badge-warning" %}{% set badge_label = "● Atenção" %}
+      {% else %}{% set badge_class = "badge-ok" %}{% set badge_label = "● OK" %}
+      {% endif %}
+    {% endif %}
+
+    {% if saude >= 70 %}{% set health_ring = "#22c55e" %}{% set health_text = "#22c55e" %}
+    {% elif saude >= 40 %}{% set health_ring = "#f59e0b" %}{% set health_text = "#f59e0b" %}
+    {% else %}{% set health_ring = "#ef4444" %}{% set health_text = "#ef4444" %}
+    {% endif %}
+
+    {# ── HERO ── #}
+    <div class="hero">
+      <div class="hero-glow"></div>
+      <div class="hero-icon">{{ emoji }}</div>
+      <div class="hero-info">
+        <div class="hero-top">
+          <div>
+            <div class="hero-title">{{ vehicle.marca }} {{ vehicle.modelo }}</div>
+            <span class="hero-plate">{{ vehicle.matricula or "—" }}</span>
+            {% if vehicle.cor %}
+              {% set cor_nome = (vehicle.cor or '')|lower %}
+              {% if 'vermelh' in cor_nome %}{% set cor_hex = '#ef4444' %}
+              {% elif 'azul' in cor_nome %}{% set cor_hex = '#3b82f6' %}
+              {% elif 'verde' in cor_nome %}{% set cor_hex = '#22c55e' %}
+              {% elif 'preto' in cor_nome or 'black' in cor_nome %}{% set cor_hex = '#020617' %}
+              {% elif 'branco' in cor_nome or 'white' in cor_nome %}{% set cor_hex = '#e5e7eb' %}
+              {% elif 'cinz' in cor_nome or 'prata' in cor_nome %}{% set cor_hex = '#9ca3af' %}
+              {% elif 'amarel' in cor_nome %}{% set cor_hex = '#eab308' %}
+              {% else %}{% set cor_hex = '#9ca3af' %}
+              {% endif %}
+              <div class="hero-color">Cor: {{ vehicle.cor }}<span class="hero-color-dot" style="background: {{ cor_hex }}"></span></div>
+            {% endif %}
+          </div>
+          <span class="{{ badge_class }}">{{ badge_label }}</span>
+        </div>
+        <div class="hero-stats">
+          <div class="hstat"><span class="hstat-label">Odómetro</span><span class="hstat-value">{{ "{:,.0f}".format(vehicle.get_odometer_current() or 0).replace(",", " ") }} km</span></div>
+          {% set daily_avg = vehicle.get_daily_avg_km() %}
+          <div class="hstat"><span class="hstat-label">Média diária</span><span class="hstat-value">{% if daily_avg %}{{ daily_avg }} km/dia{% else %}<span style="opacity:0.5">—</span>{% endif %}</span></div>
+          <div class="hstat"><span class="hstat-label">Combustível</span><span class="hstat-value">{{ vehicle.combustivel or "—" }}</span></div>
+          <div class="hstat"><span class="hstat-label">Ano</span><span class="hstat-value">{{ vehicle.ano }}</span></div>
+          <div class="hstat"><span class="hstat-label">Planos</span><span class="hstat-value">{{ plans|length }} ativos</span></div>
+        </div>
+      </div>
+    </div>
+
+    {# ── BARRA DE AÇÕES ── #}
+    <div class="actions-bar">
+      <a href="{{ url_for('maintenance.add_plan', vehicle_id=vehicle.id) }}" class="btn btn-plan">🗓 Criar Plano de Manutenção</a>
+      <a href="{{ url_for('stats.index', vehicle_id=vehicle.id) }}" class="btn btn-secondary">
+        📊 Estatísticas
+      </a>
+      <div class="btn-divider"></div>
+      <button type="button" class="btn btn-primary" onclick="openModal('modal-maint')">📋 Registar Manutenção</button>
+      <button type="button" class="btn btn-secondary" onclick="openModal('modal-odometro')">📝 Registar Odómetro</button>
+      <button type="button" class="btn btn-fuel" onclick="openModal('modal-fuel')">⛽ Registar Abastecimento</button>
+    </div>
+
+    {# ── ESTADO DE MANUTENÇÃO ── #}
+    <div class="health-wrap">
+      <div class="section-title">Estado de Manutenção</div>
+      <div class="health-row">
+        <div class="health-score" style="background:conic-gradient({{ health_ring }} 0% {{ saude }}%, rgba(255,255,255,.06) {{ saude }}% 100%)">
+          <div class="health-inner" style="color:{{ health_text }}">{% if total_plans == 0 %}—{% else %}{{ saude }}%{% endif %}</div>
+        </div>
+        <div class="health-bars">
+          {% if total_plans == 0 %}
+            <p class="empty-note">Ainda não existem planos para calcular o estado de manutenção.</p>
+          {% else %}
+            {% for plan in plans[:4] %}
+              {% set status = plan.get_status() %}
+              {% set next_date, next_km, date_is_estimate = plan.calculate_next_due() %}
+              {% set current_km = vehicle.get_odometer_current() or 0 %}
+              {% set daily_avg = vehicle.get_daily_avg_km() or 20 %}
+
+              {% if next_km is not none %}
+                {% set km_restantes = next_km - current_km %}
+              {% else %}
+                {% set km_restantes = None %}
+              {% endif %}
+
+              {% set perc_ns = namespace(km=None, date=None, final=0) %}
+
+              {# Progresso por km #}
+              {% if next_km is not none and plan.ultimo_km is not none and next_km > plan.ultimo_km %}
+                {% set perc_ns.km = (((current_km - plan.ultimo_km) * 100.0) / (next_km - plan.ultimo_km))|int %}
+                {% if perc_ns.km < 0 %}{% set perc_ns.km = 0 %}{% endif %}
+                {% if perc_ns.km > 100 %}{% set perc_ns.km = 100 %}{% endif %}
+              {% elif next_km is not none and current_km >= next_km %}
+                {% set perc_ns.km = 100 %}
+              {% endif %}
+
+              {# Progresso por data #}
+              {% if next_date and plan.ultimo_data and next_date > plan.ultimo_data %}
+                {% set dias_total = (next_date - plan.ultimo_data).days %}
+                {% set dias_passados = (hoje_dt - plan.ultimo_data).days %}
+                {% if dias_total > 0 %}
+                  {% set perc_ns.date = ((dias_passados * 100.0) / dias_total)|int %}
+                  {% if perc_ns.date < 0 %}{% set perc_ns.date = 0 %}{% endif %}
+                  {% if perc_ns.date > 100 %}{% set perc_ns.date = 100 %}{% endif %}
+                {% endif %}
+              {% elif next_date and hoje_dt >= next_date %}
+                {% set perc_ns.date = 100 %}
+              {% endif %}
+
+              {# Escolher o critério mais avançado #}
+              {% if perc_ns.km is not none and perc_ns.date is not none %}
+                {% set perc_ns.final = [perc_ns.km, perc_ns.date]|max %}
+              {% elif perc_ns.km is not none %}
+                {% set perc_ns.final = perc_ns.km %}
+              {% elif perc_ns.date is not none %}
+                {% set perc_ns.final = perc_ns.date %}
+              {% else %}
+                {% set perc_ns.final = 0 %}
+              {% endif %}
+
+              {% set perc = perc_ns.final %}
+  
+              {% if status == 'Vencida' %}{% set estado_class = 'exp' %}{% set label_estado = '▲ VENCIDO' %}{% set estilo_barra = 'background:#ef4444;box-shadow:0 0 8px rgba(239,68,68,.5)' %}
+              {% elif status == 'QuaseVencida' %}{% set estado_class = 'warn' %}{% set label_estado = '⚠' %}{% set estilo_barra = 'background:linear-gradient(90deg,#22c55e 0%,#eab308 45%,#ef4444 100%)' %}
+              {% else %}{% set estado_class = '' %}{% set label_estado = '' %}{% set estilo_barra = 'background:#22c55e' %}{% endif %}
+              <div class="hbar-item">
+                <div class="hbar-row">
+                  <span class="hbar-name">{{ plan.nome }}</span>
+                  <span class="hbar-km {{ estado_class }}">
+                    {% if km_restantes is not none and next_km is not none %}
+                      {% if km_restantes > 0 %}
+                        <strong>Faltam {{ "{:,.0f}".format(km_restantes).replace(",", " ") }} km</strong>
+                      {% else %}
+                        <strong>Vencido há {{ "{:,.0f}".format(-km_restantes).replace(",", " ") }} km</strong>
+                      {% endif %}
+                      <span class="hbar-sub">({{ "{:,.0f}".format(current_km).replace(",", " ") }} / {{ "{:,.0f}".format(next_km).replace(",", " ") }} km)</span>
+                      {% if next_date %}
+                        <span class="hbar-date">ou {{ "Prev. " if date_is_estimate }}{{ next_date.strftime('%d/%m/%Y') }}</span>
+                      {% endif %}
+                    {% elif next_date %}
+                      {% if date_is_estimate %}<span class="hbar-date">Previsto</span>{% endif %}
+                      <strong>{{ next_date.strftime('%d/%m/%Y') }}</strong>
+                    {% else %}
+                      Sem registos
+                    {% endif %}
+                    {% if label_estado %}<em>{{ label_estado }}</em>{% endif %}
+                  </span>
+                </div>
+                <div class="bar-track"><div class="bar-fill" style="width:{{ perc }}%;{{ estilo_barra }}"></div></div>
+              </div>
+            {% endfor %}
+              {% if total_plans > 4 %}
+                <div class="dvc-more-plans">+ {{ total_plans - 4}} plano(s) mais</div>
+              {% endif %}
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
+    {# ── TWO-COL: PLANOS + ABASTECIMENTOS ── #}
+    <div class="two-col">
+      <div class="card">
+        <div class="card-header">
+          <span class="section-title">Planos de Manutenção</span>
+          <a href="{{ url_for('maintenance.add_plan', vehicle_id=vehicle.id) }}" class="btn-add-plan">＋ Novo plano</a>
+        </div>
+        <div class="upcoming-list">
+          {% for plan in plans[:3] %}
+            {% set st = plan.get_status() %}
+            {% set next_date, next_km, date_is_estimate = plan.calculate_next_due() %}
+            {% if st == 'Vencida' %}{% set up_class = 'exp' %}{% set dot_class = 'exp' %}
+            {% elif st == 'QuaseVencida' %}{% set up_class = 'warn' %}{% set dot_class = 'warn' %}
+            {% else %}{% set up_class = '' %}{% set dot_class = 'OK' %}{% endif %}
+            <div class="up-item {{ up_class }}">
+              <div class="up-dot {{ dot_class }}"></div>
+              <div class="up-info">
+                <div class="up-name">{{ plan.nome }}</div>
+                <div class="up-sub">{% if plan.ultimo_data %}Última manutenção em {{ plan.ultimo_data.strftime("%d/%m/%Y") }}{% else %}Ainda sem registos{% endif %}</div>
+              </div>
+              <div class="up-mid">
+                <div class="up-km {{ up_class }}">{% if next_km %}{{ "{:,.0f}".format(next_km).replace(",", " ") }} km{% endif %}</div>
+                {% if next_date %}
+                  <div class="up-date-line">
+                    {% if next_km and next_date %}<span class="up-km-sep">ou</span>{% endif %}
+                    {% if date_is_estimate %}<span class="up-km-estimate"><span class="up-km-estimate-label">📅 Previsto</span>{{ next_date.strftime("%d/%m/%Y") }}</span>
+                    {% else %}{{ next_date.strftime("%d/%m/%Y") }}{% endif %}
+                  </div>
+                {% endif %}
+                {% if not next_km and not next_date %}<div class="up-km" style="opacity:.5">Sem registos</div>{% endif %}
+                <div class="up-date">{% if st == 'Vencida' %}Limite ultrapassado{% elif st == 'QuaseVencida' %}Quase a vencer{% else %}Ok{% endif %}</div>
+              </div>
+              <div class="plan-actions">
+                <a href="{{ url_for('maintenance.edit_plan', vehicle_id=vehicle.id, plan_id=plan.id) }}" class="btn-edit-plan">✏️ Editar</a>
+                <button type="button" class="btn-delete-plan" onclick="confirmDeletePlan('{{ plan.id }}', '{{ plan.nome|replace("'", "\\'") }}')">🗑️</button>
+                <form id="delete-plan-form-{{ plan.id }}" method="POST" action="{{ url_for('maintenance.delete_plan', vehicle_id=vehicle.id, plan_id=plan.id) }}" style="display:none"></form>
+              </div>
+            </div>
+          {% else %}
+            <p class="empty-note">Ainda não existem planos de manutenção.</p>
+          {% endfor %}
+          {% if plans|length >= 3 %}
+            <button type="button" class="btn-link" onclick="openModal('modal-all-plans')">
+              Ver todos ({{ plans|length }})
+            </button>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="section-title">Abastecimentos</div>
+        <div class="fuel-summary">
+          <div class="fsumstat">
+            <span class="fsum-label">Total gasto</span>
+            <div class="fsum-value green">{{ "%.2f"|format(total_gasto) }} <span class="fsum-unit">€</span></div>
+          </div>
+          <div class="fsumstat">
+            <span class="fsum-label">Total litros</span>
+            <div class="fsum-value">{{ "%.1f"|format(total_litros) }} <span class="fsum-unit">L</span></div>
+          </div>
+          <div class="fsumstat">
+            <span class="fsum-label">Consumo</span>
+            <div class="fsum-value">
+              {% if media_consumo is not none %}{{ "%.1f"|format(media_consumo) }} <span class="fsum-unit">L/100km</span>{% else %}<span class="fsum-empty">—</span>{% endif %}
+            </div>
+          </div>
+          <div class="fsumstat">
+            <span class="fsum-label">Eficiência</span>
+            <div class="fsum-value">
+              {% if km_por_litro is not none %}{{ "%.1f"|format(km_por_litro) }} <span class="fsum-unit">km/L</span>{% else %}<span class="fsum-empty">—</span>{% endif %}
+            </div>
+          </div>
+        </div>
+        <div class="fuel-list">
+          {% for f in fuel_logs[:4] %}
+            {% set preco_litro = ((f.custo_total|float) / (f.litros|float)) if f.litros else 0 %}
+            <div class="fuel-item">
+              <div class="fuel-icon">⛽</div>
+              <div class="fuel-info">
+                <div class="fuel-liters">{{ "%.1f"|format(f.litros) }} L</div>
+                <div class="fuel-meta">{{ f.data.strftime("%d/%m/%Y") }}{% if f.local %} • {{ f.local }}{% endif %}</div>
+              </div>
+              <div class="fuel-right">
+                <div class="fuel-cost">{{ "%.2f"|format(f.custo_total) }} €<span class="fuel-cost-sub">({{ "%.2f"|format(preco_litro) }} €/L)</span></div>
+                <div class="fuel-km">{{ "{:,.0f}".format(f.km).replace(",", " ") }} km</div>
+              </div>
+            </div>
+          {% else %}
+            <p class="empty-note">Ainda não existem abastecimentos registados.</p>
+          {% endfor %}
+          {% if fuel_logs and fuel_logs|length > 0 %}
+            <button class="btn-link" onclick="openHistoryTab('htab-fuel')">
+              Ver todos os abastecimentos ({{ fuel_logs|length }})
+            </button>  
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
+    {# ── ATIVIDADE RECENTE ── #}
+    <div class="activity-wrap">
+      <div class="card">
+        <div class="card-header">
+          <div class="section-title"><span class="section-icon">🕘</span>Atividade Recente</div>
+          <button type="button" class="btn-add-plan" onclick="openModal('modal-history')">
+            Ver histórico{% if total_activities > 8 %} ({{ total_activities }}){% endif %} →
+          </button>
+        </div>
+        <div class="activity-list">
+          {% for a in activities %}
+            <div class="act-item">
+              <div class="act-icon {{ a.classe }}">{{ a.icone }}</div>
+              <div class="act-info">
+                <div class="act-name">{{ a.titulo }}</div>
+                <div class="act-meta">{{ a.descricao }}{% if a.tipo == 'odometro' %}<span style="font-size:.72rem;margin-left:4px;{% if a.origem == 'fuel' %}color:#a78bfa{% elif a.origem == 'maintenance' %}color:#22c55e{% else %}color:#60a5fa{% endif %}"> · {% if a.origem == 'fuel' %}Abastecimento{% elif a.origem == 'maintenance' %}Manutenção{% else %}Manual{% endif %}</span>{% endif %}</div>
+              </div>
+              <div class="act-right">
+                <div class="act-km">{{ a.data.strftime("%d/%m/%Y") }}</div>
+              </div>
+            </div>
+          {% else %}
+            <p class="empty-note">Ainda não existe atividade registada para este veículo.</p>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+{# ══════════════════════════════════════════════════════
+   MODAL HISTÓRICO COMPLETO
+══════════════════════════════════════════════════════ #}
+<div class="modal-overlay" id="modal-history">
+  <div class="modal-box" style="max-width:720px;max-height:85vh;display:flex;flex-direction:column;">
+    <div class="modal-header">
+      <div class="modal-title">🕘 Histórico Completo</div>
+      <button class="modal-close" onclick="closeModal('modal-history')">✕</button>
+    </div>
+    <div class="alert-box error" id="history-delete-error"
+        style="margin:0 0 0 0;border-radius:0;display:{% if open_modal == 'history' and (
+          maint_error_delete or fuel_error_delete or odo_error_delete or
+          (maint_error and not edit_maint_id) or
+          (fuel_error and not edit_fuel_id) or
+          (odo_error and not edit_odo_id)
+        ) %}block{% else %}none{% endif %};">
+      {{ maint_error_delete or fuel_error_delete or odo_error_delete or
+        (maint_error if not edit_maint_id else '') or
+        (fuel_error if not edit_fuel_id else '') or
+        (odo_error if not edit_odo_id else '') or '' }}
+    </div>
+    <div class="modal-body" style="flex:1;overflow-y:auto;">
+
+      {# ── Tabs ── #}
+      <div class="history-tabs">
+        <button class="htab active" onclick="switchTab(event,'htab-maint')">🔧 Manutenções ({{ all_records|length }})</button>
+        <button class="htab" onclick="switchTab(event,'htab-fuel')">⛽ Abastecimentos ({{ all_fuels|length }})</button>
+        <button class="htab" onclick="switchTab(event,'htab-odo')">📍 Odómetro ({{ all_odo|length }})</button>
+      </div>
+
+      {# ── Tab Manutenções ── #}
+      <div id="htab-maint" class="htab-content active" style="display:block">
+        {% if plans_historial %}
+        <div class="history-filter">
+            <select id="filter-maint-plan" onchange="filterMaint()" class="history-filter-select">
+                <option value="">Todos os planos</option>
+                {% for p in plans_historial %}
+                <option value="{{ p.id }}">{% if p.nome == "Manual" %}Registo Manual{% else %}{{ p.nome }}{% endif %}</option>
+                {% endfor %}
+            </select>
+        </div>
+        {% endif %}
+        <div id="maint-list">
+          {% for r in all_records %}
+            <div class="act-item hist-maint-item" data-plan-id="{{ r.plan_id or '' }}">
+              <div class="act-icon">🔧</div>
+              <div class="act-info">
+                <div class="act-name">{{ r.nome or (r.plan.nome if r.plan else 'Manutenção') }} {%- if r.plan and r.plan.nome == 'Manual' %} (Manual){% endif %}</div>
+                <div class="act-meta">{{ r.data.strftime('%d/%m/%Y') }} · {{ "{:,.0f}".format(r.km).replace(",", " ") }} km</div>
+                {% if r.notas %}<div class="act-meta" style="opacity:0.6;font-size:0.8em;margin-top:2px">{{ r.notas }}</div>{% endif %}
+              </div>
+              <div class="act-right">
+                {% if r.custo %}<div class="act-km">{{ "%.2f"|format(r.custo|float) }} €</div>{% endif %}
+                {% set pode_editar = r.id in last_per_plan_ids or (r.plan and r.plan.nome == 'Manual') %}
+                {% set pode_apagar = pode_editar and r.id not in inicial_ids %}
+
+                {% if pode_editar or pode_apagar %}
+                <div class="hist-item-actions">
+                    {% if pode_editar %}
+                    <button type="button" class="btn-hist-edit"
+                        onclick="openEditMaint({{ r.id }}, '{{ (r.nome or (r.plan.nome if r.plan else 'Manutenção'))|replace("'", "\\'") }}', '{{ r.data.strftime('%Y-%m-%d') }}', {{ r.km }}, {{ r.custo|float if r.custo else 0 }}, '{{ (r.notas or '')|replace("'", "\\'") }}', {{ r.plan_id if r.plan_id else 'null' }})">
+                        ✏️
+                    </button>
+                    {% endif %}
+                    {% if pode_apagar %}
+                    <button type="button" class="btn-hist-delete"
+                        onclick="confirmDeleteLast('maint', {{ r.id }}, '{{ (r.nome or (r.plan.nome if r.plan else 'Manutenção'))|replace("'", "\\'") }}')">
+                        🗑️
+                    </button>
+                    {% endif %}
+                </div>
+                {% endif %}
+              </div>
+            </div>
+          {% else %}
+            <p class="empty-note">Sem registos de manutenção.</p>
+          {% endfor %}
+        </div>
+      </div>
+
+      {# ── Tab Abastecimentos ── #}
+      <div id="htab-fuel" class="htab-content" style="display:none">
+        {% for f in all_fuels %}
+          {% set preco_litro = ((f.custo_total|float) / (f.litros|float)) if f.litros else 0 %}
+          <div class="act-item">
+            <div class="act-icon">⛽</div>
+            <div class="act-info">
+              <div class="act-name">{{ "%.1f"|format(f.litros) }} L{% if f.local %} · {{ f.local }}{% endif %}</div>
+              <div class="act-meta">{{ f.data.strftime('%d/%m/%Y') }} · {{ "{:,.0f}".format(f.km).replace(",", " ") }} km</div>
+            </div>
+            <div class="act-right">
+              <div class="act-km">{{ "%.2f"|format(f.custo_total) }} €</div>
+              <div class="act-meta" style="opacity:0.6;font-size:0.8em">({{ "%.2f"|format(preco_litro) }} €/L)</div>
+                {% if loop.first %}
+                <div class="hist-item-actions">
+                  <button type="button" class="btn-hist-edit"
+                          onclick="openEditFuel({{ f.id }}, '{{ f.data.strftime('%Y-%m-%d') }}', {{ f.km }}, {{ f.litros }}, {{ f.custo_total }}, '{{ (f.local or '')|replace("'","\\'") }}')">
+                    ✏️
+                  </button>
+                  <button type="button" class="btn-hist-delete"
+                          onclick="confirmDeleteLast('fuel', {{ f.id }}, 'abastecimento de {{ "%.1f"|format(f.litros) }} L')">
+                    🗑️
+                  </button>
+                </div>
+                {% endif %}
+            </div>
+          </div>
+        {% else %}
+          <p class="empty-note">Sem abastecimentos registados.</p>
+        {% endfor %}
+      </div>
+
+      {# ── Tab Odómetro ── #}
+      <div id="htab-odo" class="htab-content" style="display:none">
+        {% set ultimo_global = activities[0] if activities else None %}
+        {% for o in all_odo %}
+          <div class="act-item">
+            <div class="act-icon">📍</div>
+            <div class="act-info">
+              <div class="act-name">{{ "{:,.0f}".format(o.km).replace(",", " ") }} km</div>
+              <div class="act-meta">{{ o.data.strftime('%d/%m/%Y') }}<span style="font-size:.72rem;margin-left:4px;{% if o.origem == 'fuel' %}color:#a78bfa{% elif o.origem == 'maintenance' %}color:#22c55e{% else %}color:#60a5fa{% endif %}"> · {% if o.origem == 'fuel' %}Abastecimento{% elif o.origem == 'maintenance' %}Manutenção{% else %}Manual{% endif %}</span></div>
+            </div>
+            <div class="act-right">
+              {% if ultimo_global and o.id == ultimo_global.id and o.origem == 'manual' %}
+                <div class="hist-item-actions">
+                  <button type="button" class="btn-hist-edit"
+                          onclick="openEditOdo({{ o.id }}, '{{ o.data.strftime('%Y-%m-%d') }}', {{ o.km }})">
+                    ✏️
+                  </button>
+                  <button type="button" class="btn-hist-delete"
+                          onclick="confirmDeleteLast('odo', {{ o.id }}, 'registo de {{ "{:,.0f}".format(o.km).replace(",", " ") }} km')">
+                    🗑️
+                  </button>
+                </div>
+              {% endif %}
+            </div>
+          </div>
+        {% else %}
+          <p class="empty-note">Sem registos de odómetro.</p>
+        {% endfor %}
+      </div>
+
+    </div>
+  </div>
+</div>
+
+{# ══════════════════════════════════════════════════════
+   MODAL EDITAR ÚLTIMO REGISTO — MANUTENÇÃO
+══════════════════════════════════════════════════════ #}
+<div class="modal-overlay" id="modal-edit-maint">
+  <div class="modal-box">
+    <div class="modal-header">
+      <div class="modal-title">✏️ Editar Manutenção</div>
+      <button class="modal-close" onclick="closeModal('modal-edit-maint')">✕</button>
+    </div>
+    <div class="alert-box error modal-error-box" style="display:none; margin: 0 0 12px 0;"></div>
+    <form method="POST" id="form-edit-maint">
+      <div class="modal-body">
+        <div class="form-grid">
+          <div class="form-group" id="edit-maint-nome-group">
+            <label>Nome da Manutenção <span class="required">*</span></label>
+            <input type="text" name="nome" id="edit-maint-nome" maxlength="100" required>
+          </div>
+          <div class="form-group">
+            <label for="edit-maint-data">Data <span class="required">*</span></label>
+            <input type="date" name="data" id="edit-maint-data"
+                  max="{{ hoje }}" onchange="fetchEditMaintLimits()" required>
+            <div class="input-hint" id="edit-maint-data-hint"></div>
+          </div>
+          <div class="form-group">
+            <label>Quilometragem (km) <span class="required">*</span></label>
+            <input type="number" name="km" id="edit-maint-km" min="1" step="1" required>
+            <div class="input-hint" id="edit-maint-km-hint"></div>
+          </div>
+          <input type="hidden" id="edit-maint-record-id" value="">
+          <input type="hidden" id="edit-maint-plan-id" value="">
+          <div class="form-group">
+            <label>Custo (€)</label>
+            <input type="number" name="custo" id="edit-maint-custo" min="0" step="0.01" placeholder="Ex.: 45.00">
+          </div>
+          <div class="form-group full">
+            <label>Notas</label>
+            <input type="text" name="notas" id="edit-maint-notas" maxlength="500" placeholder="Ex.: Filtro de óleo substituído">
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('modal-edit-maint')">Cancelar</button>
+        <button type="submit" id="edit-maint-submit" class="btn btn-primary">💾 Guardar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+{# ══════════════════════════════════════════════════════
+   MODAL EDITAR ÚLTIMO REGISTO — ABASTECIMENTO
+══════════════════════════════════════════════════════ #}
+<div class="modal-overlay" id="modal-edit-fuel">
+  <div class="modal-box">
+    <div class="modal-header">
+      <div class="modal-title">✏️ Editar Abastecimento</div>
+      <button class="modal-close" onclick="closeModal('modal-edit-fuel')">✕</button>
+    </div>
+    <div class="alert-box error modal-error-box" style="display:none; margin: 0 0 12px 0;"></div>
+    <form method="POST" id="form-edit-fuel">
+      <div class="modal-body">
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Data <span class="required">*</span></label>
+            <input type="date" name="data" id="edit-fuel-data" max="{{ hoje }}" onchange="fetchEditFuelLimits()" required>
+          </div>
+          <div class="form-group">
+            <label>Odómetro (km) <span class="required">*</span></label>
+            <input type="number" name="km" id="edit-fuel-km" min="1" step="1" required>
+            <div class="input-hint" id="edit-fuel-km-hint"></div>
+          </div>
+          <input type="hidden" id="edit-fuel-record-id" value="">
+          <div class="form-group">
+            <label>Litros <span class="required">*</span></label>
+            <input type="number" name="litros" id="edit-fuel-litros" min="0.01" step="0.01" required>
+          </div>
+          <div class="form-group">
+            <label>Custo total (€) <span class="required">*</span></label>
+            <input type="number" name="custo_total" id="edit-fuel-custo" min="0.01" step="0.01" required>
+          </div>
+          <div class="form-group full">
+            <label>Local</label>
+            <input type="text" name="local" id="edit-fuel-local" maxlength="100" placeholder="Ex.: Repsol Portimão">
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('modal-edit-fuel')">Cancelar</button>
+        <button type="submit" id="edit-fuel-submit" class="btn btn-primary">💾 Guardar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+{# ══════════════════════════════════════════════════════
+   MODAL EDITAR ÚLTIMO REGISTO — ODÓMETRO
+══════════════════════════════════════════════════════ #}
+<div class="modal-overlay" id="modal-edit-odo">
+  <div class="modal-box">
+    <div class="modal-header">
+      <div class="modal-title">✏️ Editar Odómetro</div>
+      <button class="modal-close" onclick="closeModal('modal-edit-odo')">✕</button>
+    </div>
+    <div class="alert-box error modal-error-box" style="display:none; margin: 0 0 12px 0;"></div>
+    <form method="POST" id="form-edit-odo">
+      <div class="modal-body">
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Data <span class="required">*</span></label>
+            <input type="date" name="data" id="edit-odo-data" max="{{ hoje }}" onchange="fetchEditOdoLimits()" required>
+            <div class="input-hint" id="edit-odo-data-hint"></div>
+          </div>
+          <div class="form-group">
+            <label>Quilometragem (km) <span class="required">*</span></label>
+            <input type="number" name="km" id="edit-odo-km" min="1" step="1" required>
+            <div class="input-hint" id="edit-odo-km-hint"></div>
+          </div>
+          <input type="hidden" id="edit-odo-record-id" value="">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('modal-edit-odo')">Cancelar</button>
+        <button type="submit" id="edit-odo-submit" class="btn btn-primary">💾 Guardar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+{# ══════════════════════════════════════════════════════
+   MODAL CONFIRMAR ELIMINAÇÃO DE REGISTO
+══════════════════════════════════════════════════════ #}
+<div class="modal-overlay" id="modal-delete-last">
+  <div class="modal-box" style="max-width:420px">
+    <div class="modal-header">
+      <div class="modal-title">🗑️ Eliminar Registo</div>
+      <button class="modal-close" onclick="closeModal('modal-delete-last')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="warning-box">
+        <div class="warning-box-title">⚠️ Atenção</div>
+        <div class="warning-box-text">
+          Tens a certeza que queres eliminar o registo
+          <strong id="delete-last-nome" style="color:#e2e8f0"></strong>?
+          <br><br>Esta ação <strong>não pode ser desfeita</strong>.
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-secondary" onclick="closeModal('modal-delete-last')">Cancelar</button>
+      <button type="button" class="btn btn-danger" id="btn-confirm-delete-last">🗑️ Eliminar</button>
+    </div>
+    <form id="form-delete-last" method="POST" style="display:none"></form>
+  </div>
+</div>
+
+{# ══════════════════════════════════════════════════════
+   MODAL CONFIRMAR ELIMINAÇÃO DE PLANO
+══════════════════════════════════════════════════════ #}
+<div class="modal-overlay" id="modal-delete-plan">
+  <div class="modal-box" style="max-width:420px">
+    <div class="modal-header">
+      <div class="modal-title">🗑️ Eliminar Plano</div>
+      <button class="modal-close" onclick="closeModal('modal-delete-plan')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="warning-box">
+        <div class="warning-box-title">⚠️ Atenção</div>
+        <div class="warning-box-text">
+          Tens a certeza que queres eliminar o plano
+          <strong id="delete-plan-nome" style="color:#e2e8f0"></strong>?
+          <br><br>Esta ação irá eliminar também <strong>todos os registos de manutenção</strong> associados e <strong>não pode ser desfeita</strong>.
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-secondary" onclick="closeModal('modal-delete-plan')">Cancelar</button>
+      <button type="button" class="btn btn-danger" id="btn-confirm-delete">🗑️ Eliminar</button>
+    </div>
+  </div>
+</div>
+
+{# ══════════════════════════════════════════════════════
+   MODAL REGISTAR ODÓMETRO
+══════════════════════════════════════════════════════ #}
+<div class="modal-overlay" id="modal-odometro">
+  <div class="modal-box">
+    <div class="modal-header">
+      <div class="modal-title">📝 Registar Odómetro</div>
+      <button class="modal-close" onclick="closeModal('modal-odometro')">✕</button>
+    </div>
+    <form method="POST" action="{{ url_for('vehicles.add_odometer', vehicle_id=vehicle.id) }}">
+      <div class="modal-body">
+        <div class="modal-vehicle-info">
+          <span class="modal-vehicle-name">{{ vehicle.marca }} {{ vehicle.modelo }}</span>
+          <span class="modal-vehicle-km">Atual: <strong>{{ "%.0f"|format(vehicle.get_odometer_current() or 0) }} km</strong></span>
+        </div>
+        <div class="alert-box error modal-error-box" style="{% if not odo_error %}display:none;{% endif %} margin-bottom:12px;">
+          {% if odo_error %}{{ odo_error }}{% endif %}
+        </div>
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Data <span class="required">*</span></label>
+            <input type="date" name="data" id="modal-odo-data-input"
+                   {% if data_minima_odo %}min="{{ data_minima_odo }}"{% endif %}
+                   max="{{ hoje }}" onchange="fetchOdoLimits()" required>
+            {% if data_minima_odo %}
+              <div class="input-hint" id="modal-odo-data-hint">
+                Não pode ser anterior a {{ data_minima_odo[8:10] }}/{{ data_minima_odo[5:7] }}/{{ data_minima_odo[0:4] }}
+              </div>
+            {% else %}
+              <div class="input-hint" id="modal-odo-data-hint">
+                Data do registo
+              </div>
+            {% endif %}
+          </div>
+          <div class="form-group">
+            {% set odo_min = (vehicle.get_odometer_current() or 0) + 1 %}
+            <label>Nova quilometragem (km) <span class="required">*</span></label>
+            <input type="number" name="km" id="modal-km-input"
+                   placeholder="{{ "%.0f"|format(odo_min) }}"
+                   min="{{ "%.0f"|format(odo_min) }}"
+                   step="1" required autofocus>
+            <div class="input-hint" id="modal-odo-km-hint">Mínimo: {{ "%.0f"|format(odo_min) }} km</div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('modal-odometro')">Cancelar</button>
+        <button type="submit" class="btn btn-primary">💾 Guardar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+{# ══════════════════════════════════════════════════════
+   MODAL REGISTAR ABASTECIMENTO
+══════════════════════════════════════════════════════ #}
+<div class="modal-overlay" id="modal-fuel">
+  <div class="modal-box">
+    <div class="modal-header">
+      <div class="modal-title">⛽ Registar Abastecimento</div>
+      <button type="button" class="modal-close" onclick="closeModal('modal-fuel')">✕</button>
+    </div>
+    <form method="POST" action="{{ url_for('vehicles.add_fuel_log', vehicle_id=vehicle.id) }}">
+      <div class="modal-body">
+        <div class="modal-vehicle-info">
+          <span class="modal-vehicle-name">{{ vehicle.marca }} {{ vehicle.modelo }}</span>
+          <span class="modal-vehicle-km">Atual: <strong>{{ "%.0f"|format(vehicle.get_odometer_current() or 0) }} km</strong></span>
+        </div>
+        <div class="alert-box error modal-error-box" style="{% if not fuel_error %}display:none;{% endif %} margin-bottom:12px;">
+          {% if fuel_error %}{{ fuel_error }}{% endif %}
+        </div>
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Data <span class="required">*</span></label>
+            <input type="date" name="data" id="modal-fuel-data-input"
+                   max="{{ hoje }}" onchange="fetchFuelKmLimits()" required>
+            <div class="input-hint" id="modal-fuel-data-hint">Data do abastecimento</div>
+          </div>
+          <div class="form-group">
+            <label>Odómetro (km) <span class="required">*</span></label>
+            <input type="number" name="km" id="modal-fuel-km-input"
+                   placeholder="—"
+                   min="1" step="1" required autofocus>
+            <div class="input-hint" id="modal-fuel-km-hint">Escolha primeiro a data</div>
+          </div>
+          <div class="form-group">
+            <label>Litros <span class="required">*</span></label>
+            <input type="number" name="litros" id="modal-fuel-litros-input" min="0.01" step="0.01" placeholder="Ex.: 12.50" required>
+            <div class="input-hint">Quantidade abastecida em litros</div>
+          </div>
+          <div class="form-group">
+            <label>Custo total (€) <span class="required">*</span></label>
+            <input type="number" name="custo_total" id="modal-fuel-custo-input" min="0.01" step="0.01" placeholder="Ex.: 20.00" required>
+            <div class="input-hint">Valor total pago no abastecimento</div>
+          </div>
+          <div class="form-group full">
+            <label>Local</label>
+            <input type="text" name="local" id="modal-fuel-local-input" maxlength="100" placeholder="Ex.: Repsol Portimão">
+            <div class="input-hint">Opcional</div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('modal-fuel')">Cancelar</button>
+        <button type="submit" class="btn btn-primary">💾 Guardar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+{# ══════════════════════════════════════════════════════
+   MODAL REGISTAR MANUTENÇÃO
+══════════════════════════════════════════════════════ #}
+<div class="modal-overlay" id="modal-maint">
+  <div class="modal-box">
+    <div class="modal-header">
+      <div class="modal-title">📋 Registar Manutenção</div>
+      <button type="button" class="modal-close" onclick="closeModal('modal-maint')">✕</button>
+    </div>
+    <div class="modal-body">
+      <p class="maint-select-label">Seleciona um plano ou regista manualmente</p>
+      <div class="alert-box error modal-error-box" style="{% if not maint_error %}display:none;{% endif %} margin-bottom:12px;">
+        {% if maint_error %}{{ maint_error }}{% endif %}
+      </div>
+      <form method="POST" id="form-maint" action="{{ url_for('maintenance.register_maintenance', vehicle_id=vehicle.id) }}">
+        <div class="form-group" style="margin-bottom:16px">
+          <label>Tipo de Registo <span class="required">*</span></label>
+          <select name="plan_id" id="plan-select" onchange="onPlanOrDateChange()">
+            <option value="">-- Registo manual (sem plano) --</option>
+            {% for p in plans %}
+              {% set st = p.get_status() %}
+              <option value="{{ p.id }}" {% if maint_plan_id == p.id %}selected{% endif %}>
+                {{ p.nome }}{% if st == 'Vencida' %} (Vencido){% elif st == 'QuaseVencida' %} (Atenção){% endif %}
+              </option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-group" id="nome-manual-group" style="display:none;margin-bottom:16px">
+          <label>Nome da Manutenção <span class="required">*</span></label>
+          <input type="text" name="nome" id="nome-manual-input" maxlength="100" placeholder="Ex: Troca de pneu traseiro">
+          <div class="input-hint">Descreve o que foi feito</div>
+        </div>
+        <div class="modal-vehicle-info" style="margin-bottom:16px">
+          <span class="modal-vehicle-name">{{ vehicle.marca }} {{ vehicle.modelo }}</span>
+          <span class="modal-vehicle-km">Atual: <strong>{{ "%.0f"|format(vehicle.get_odometer_current() or 0) }} km</strong></span>
+        </div>
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Data <span class="required">*</span></label>
+            <input type="date" name="data" id="maint-data-input" max="{{ hoje }}" required>
+            <div class="input-hint" id="maint-data-hint">Data em que o serviço foi realizado</div>
+          </div>
+          <div class="form-group">
+            <label>Quilometragem (km) <span class="required">*</span></label>
+            <input type="number" name="km" id="maint-km-input" min="1" step="1" placeholder="—" required>
+            <div class="input-hint" id="maint-km-hint">Escolha primeiro a data</div>
+          </div>
+          <div class="form-group">
+            <label>Custo (€)</label>
+            <input type="number" name="custo" id="maint-custo-input" min="0" step="0.01" placeholder="Ex.: 45.00">
+            <div class="input-hint">Opcional</div>
+          </div>
+          <div class="form-group full">
+            <label>Notas</label>
+            <input type="text" name="notas" id="maint-notas-input" maxlength="500" placeholder="Ex.: Filtro de óleo substituído">
+            <div class="input-hint">Opcional</div>
+          </div>
+        </div>
+
+        <div class="modal-footer" style="padding:0;margin-top:20px;border-top:none;">
+          <button type="button" class="btn btn-secondary" onclick="closeModal('modal-maint')">Cancelar</button>
+          <button type="submit" class="btn btn-primary">💾 Guardar</button>
+        </div>
+
+      </form>
+    </div>
+  </div>
+</div>
+
+{# ══════════════════════════════════════════════════════
+   MODAL Todos OS PLANOS DE MANUTENÇÃO
+══════════════════════════════════════════════════════ #}
+<div class="modal-overlay" id="modal-all-plans">
+  <div class="modal-box" style="max-width:680px;max-height:85vh;display:flex;flex-direction:column;">
+    <div class="modal-header">
+      <div class="modal-title">Planos de Manutenção ({{ plans|length }})</div>
+      <button class="modal-close" onclick="closeModal('modal-all-plans')">X</button>
+    </div>
+    <div class="modal-body" style="flex:1;overflow-y:auto;">
+      {% if plans %}
+        <div class="upcoming-list" style="gap:8px;">
+          {% for plan in plans %}
+            {% set st = plan.get_status() %}
+            {% set nextdate, nextkm, date_is_estimate = plan.calculate_next_due() %}
+            {% set currentkm = vehicle.get_odometer_current() %}
+            {% if nextkm and currentkm %}
+              {% set kmrestantes = nextkm - currentkm %}
+            {% else %}
+              {% set kmrestantes = None %}
+            {% endif %}
+            {% if st == 'Vencida' %}
+              {% set upclass = 'exp' %}{% set dotclass = 'exp' %}
+            {% elif st == 'QuaseVencida' %}
+              {% set upclass = 'warn' %}{% set dotclass = 'warn' %}
+            {% else %}
+              {% set upclass = '' %}{% set dotclass = 'OK' %}
+            {% endif %}
+            <div class="up-item {{ upclass }}">
+              <div class="up-dot {{ dotclass }}"></div>
+              <div class="up-info">
+                <div class="up-name">{{ plan.nome }}</div>
+                <div class="up-sub">
+                  {% if plan.ultimo_data %}última manutenção em {{ plan.ultimo_data.strftime("%d/%m/%Y") }}{% else %}Ainda sem registos{% endif %}
+                </div>
+              </div>
+              <div class="up-mid">
+                <div class="up-km {{ upclass }}">
+                  {% if nextkm %}{{ "{:,.0f}".format(nextkm).replace(",", " ") }} km{% endif %}
+                </div>
+                {% if nextdate %}
+                  <div class="up-date-line">
+                    {% if nextkm and nextdate %}<span class="up-km-sep">ou</span>{% endif %}
+                    {% if date_is_estimate %}
+                      <span class="up-km-estimate"><span class="up-km-estimate-label">Previsto</span>{{ nextdate.strftime("%d/%m/%Y") }}</span>
+                    {% else %}
+                      {{ nextdate.strftime("%d/%m/%Y") }}
+                    {% endif %}
+                  </div>
+                {% endif %}
+                {% if not nextkm and not nextdate %}
+                  <div class="up-km" style="opacity:.5">Sem registos</div>
+                {% endif %}
+                <div class="up-date">
+                  {% if st == 'Vencida' %}Limite ultrapassado{% elif st == 'QuaseVencida' %}Quase a vencer{% else %}Ok{% endif %}
+                </div>
+              </div>
+              <div class="plan-actions">
+                <a href="{{ url_for('maintenance.edit_plan', vehicle_id=vehicle.id, plan_id=plan.id) }}" class="btn-edit-plan">✏️ Editar</a>
+                <button type="button" class="btn-delete-plan" onclick="confirmDeletePlan('{{ plan.id }}', '{{ plan.nome|replace("'", "\\'") }}')">🗑️</button>
+                <form id="delete-plan-form-{{ plan.id }}" method="POST" action="{{ url_for('maintenance.delete_plan', vehicle_id=vehicle.id, plan_id=plan.id) }}" style="display:none"></form>
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="empty-note">Ainda não existem planos de manutenção.</p>
+      {% endif %}
+    </div>
+    <div class="modal-footer">
+      <a href="{{ url_for('maintenance.add_plan', vehicle_id=vehicle.id) }}" class="btn btn-primary">+ Novo plano</a>
+      <button type="button" class="btn btn-secondary" onclick="closeModal('modal-all-plans')">Fechar</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<!-- Controlo dos modais, validação dinâmica e preenchimento de limites -->
+<script>
+const temErroInicial = (
+  window.location.search.includes('maint_error') ||
+  window.location.search.includes('fuel_error') ||
+  window.location.search.includes('odo_error') ||
+  window.location.search.includes('maint_error_delete') ||
+  window.location.search.includes('fuel_error_delete') ||
+  window.location.search.includes('odo_error_delete')
+);
+
+if (temErroInicial) {
+  history.replaceState(null, '', window.location.pathname);
+}
+
+// URLs usadas para obter limites e abrir/editar/eliminar registos.
+const LIMITS_URL = "{{ url_for('maintenance.get_maintenance_limits', vehicle_id=vehicle.id) }}";
+const FUEL_LIMITS_URL = `/vehicles/{{ vehicle.id }}/fuel/limits`;
+const ODO_LIMITS_URL  = `/vehicles/{{ vehicle.id }}/odometer/limits`;
+const VEHICLE_ID = {{ vehicle.id }};
+const ODO_ATUAL  = {{ vehicle.get_odometer_current() or 0 }};
+
+// ── URLs das routes de editar/eliminar (ajusta conforme o teu blueprint) ──────
+const EDIT_URLS = {
+  maint: (id) => `/vehicles/${VEHICLE_ID}/maintenance/${id}/edit`,
+  fuel:  (id) => `/vehicles/${VEHICLE_ID}/fuel/${id}/edit`,
+  odo:   (id) => `/vehicles/${VEHICLE_ID}/odometer/${id}/edit`,
+};
+const DELETE_URLS = {
+  maint: (id) => `/vehicles/${VEHICLE_ID}/maintenance/${id}/delete`,
+  fuel:  (id) => `/vehicles/${VEHICLE_ID}/fuel/${id}/delete`,
+  odo:   (id) => `/vehicles/${VEHICLE_ID}/odometer/${id}/delete`,
+};
+
+// ── Modais ────────────────────────────────────────────────────────────────────
+// Abre um modal e inicializa campos dependentes do tipo de registo.
+function openModal(id) {
+  document.getElementById(id).classList.add('active');
+
+  if (id === 'modal-odometro') {
+    const dataInput = document.getElementById('modal-odo-data-input');
+
+    if (dataInput && !dataInput.value) {
+      dataInput.value = new Date().toISOString().split('T')[0];
+    }
+
+    fetchOdoLimits();
+  }
+}
+
+// Fecha o modal e limpa erros e campos temporários.
+function closeModal(id) {
+  const modal = document.getElementById(id);
+  modal.classList.remove('active');
+  const errorBox = modal.querySelector('.modal-error-box');
+  if (errorBox) { errorBox.innerHTML = ''; errorBox.style.display = 'none'; }
+
+  const isEditModal = id.startsWith('modal-edit-');
+  if (!isEditModal) {
+    modal.querySelectorAll('input').forEach(input => {
+      input.value = input.type === 'date' ? "" : '';
+    });
+    const planSelect = modal.querySelector('#plan-select');
+    if (planSelect) planSelect.value = '';
+    if (id === 'modal-maint') resetMaintLimits();
+    if (id === 'modal-fuel') resetFuelLimits();
+  }
+
+  toggleManualNome();
+}
+
+// Faz desaparecer mensagens de erro depois de alguns segundos.
+function autoHideError(boxEl, delay = 5000) {
+  if (!boxEl || boxEl.style.display === 'none') {
+    return;
+  }
+  clearTimeout(boxEl._hideTimer);
+  boxEl._hideTimer = setTimeout(() => {
+    boxEl.style.transition = 'opacity 0.4s';
+    boxEl.style.opacity = '0';
+    setTimeout(() => {
+      boxEl.style.display = 'none';
+      boxEl.style.opacity = '';
+      boxEl.style.transition = '';
+    }, 400);
+  }, delay);
+}
+
+document.addEventListener('DOMContentLoaded', function () {
+  document.querySelectorAll('.modal-error-box, .alert-box.error').forEach(function (box) {
+    if (box.style.display !== 'none' && box.textContent.trim() !== '') {
+        autoHideError(box);
+    }
+  });
+});
+document.querySelectorAll('.modal-overlay').forEach(overlay => {
+  overlay.addEventListener('click', function(e) { if (e.target === this) closeModal(this.id); });
+});
+document.addEventListener('keydown', function(e) {
+  if (e.key === 'Escape') document.querySelectorAll('.modal-overlay.active').forEach(m => closeModal(m.id));
+});
+
+{# Reabre automaticamente o modal certo depois de validação falhada #}
+{% if open_modal == "odometro" %}document.addEventListener('DOMContentLoaded', () => openModal('modal-odometro'));{% endif %}
+{% if open_modal == "fuel" %}document.addEventListener('DOMContentLoaded', () => openModal('modal-fuel'));{% endif %}
+{% if open_modal == "maint" %}document.addEventListener('DOMContentLoaded', () => openModal('modal-maint'));{% endif %}
+{% if open_modal == 'history' %}
+document.addEventListener('DOMContentLoaded', () => {
+  openModal('modal-history');
+
+  {% if edit_maint_id %}
+    {% for r in all_records %}{% if r.id == edit_maint_id %}
+      openEditMaint(
+        {{ r.id }},
+        {{ (r.nome or (r.plan.nome if r.plan else 'Manutenção')) | tojson }},
+        {{ r.data.strftime('%Y-%m-%d') | tojson }},
+        {{ r.km }},
+        {{ r.custo | float if r.custo else 0 }},
+        {{ (r.notas or '') | tojson }},
+        {{ r.plan_id or 'null' }},
+        {{ maint_error | tojson }}
+      );
+    {% endif %}{% endfor %}
+  {% elif edit_fuel_id %}
+    {% for f in all_fuels %}{% if f.id == edit_fuel_id %}
+      openEditFuel(
+        {{ f.id }},
+        {{ f.data.strftime('%Y-%m-%d') | tojson }},
+        {{ f.km }},
+        {{ f.litros }},
+        {{ f.custo_total }},
+        {{ (f.local or '') | tojson }},
+        {{ fuel_error | tojson }}
+      );
+    {% endif %}{% endfor %}
+  {% elif edit_odo_id %}
+    {% for o in all_odo %}{% if o.id == edit_odo_id %}
+      openEditOdo(
+        {{ o.id }},
+        {{ o.data.strftime('%Y-%m-%d') | tojson }},
+        {{ o.km }},
+        {{ odo_error | tojson }}
+      );
+    {% endif %}{% endfor %}
+  {% elif maint_error_delete %}
+    openHistoryTab('htab-maint');
+    autoHideError(document.getElementById('history-delete-error'));
+  {% elif fuel_error_delete %}
+    openHistoryTab('htab-fuel');
+    autoHideError(document.getElementById('history-delete-error'));
+  {% elif odo_error_delete %}
+    openHistoryTab('htab-odo');
+    autoHideError(document.getElementById('history-delete-error'));
+  {% elif maint_error %}
+    openHistoryTab('htab-maint');
+    autoHideError(document.getElementById('history-delete-error'));
+  {% elif fuel_error %}
+    openHistoryTab('htab-fuel');
+    autoHideError(document.getElementById('history-delete-error'));
+  {% elif odo_error %}
+    openHistoryTab('htab-odo');
+    autoHideError(document.getElementById('history-delete-error'));
+  {% endif %}
+
+});
+{% endif %}
+
+// ── Fetch km limits para Registar Abastecimento ─────────────────────────────
+async function fetchFuelKmLimits() {
+  const dataVal  = document.getElementById('modal-fuel-data-input').value;
+  const kmInput  = document.getElementById('modal-fuel-km-input');
+  const kmHint   = document.getElementById('modal-fuel-km-hint');
+  const guardarBtn = document.querySelector('#modal-fuel button[type="submit"]');
+  if (!dataVal) {
+    kmInput.min = 1;
+    kmInput.max = '';
+    kmInput.placeholder = '';
+    kmInput.readOnly = true;     
+    kmInput.style.opacity = '0.5';
+    if (guardarBtn) { guardarBtn.disabled = true; guardarBtn.dataset.blockedByDateError = 'true'; }
+    if (kmHint) kmHint.textContent = 'Escolha primeiro a data';
+    return;
+  }
+  const params = new URLSearchParams({ data: dataVal });
+  try {
+    const res  = await fetch(`${FUEL_LIMITS_URL}?${params}`);
+    const data = await res.json();
+    if (data.fuel_error || data.erro) {
+      kmInput.readOnly = true;            
+      kmInput.style.opacity = '0.5';
+      if (guardarBtn) { guardarBtn.disabled = true; guardarBtn.dataset.blockedByDateError = 'true'; }
+      if (kmHint) kmHint.textContent = data.fuel_error || data.erro;
+      return;
+    }
+    kmInput.readOnly = false;
+    kmInput.style.opacity = '';
+    if (guardarBtn) { guardarBtn.disabled = false; delete guardarBtn.dataset.blockedByDateError; }
+    kmInput.min = data.km_min;
+    kmInput.max = data.km_max;
+    let texto = '';
+    const temMin = data.km_min && data.km_min > 1;
+    const temMax = data.km_max !== null && data.km_max !== undefined;
+    if (temMin && temMax) {
+      texto = `Entre ${Number(data.km_min).toLocaleString('pt-PT')} km e ${Number(data.km_max).toLocaleString('pt-PT')} km`;
+      kmInput.placeholder = `${Number(data.km_min).toLocaleString('pt-PT')} - ${Number(data.km_max).toLocaleString('pt-PT')} km`;
+    } else if (temMin) {
+      texto = `Mínimo: ${Number(data.km_min).toLocaleString('pt-PT')} km`;
+      kmInput.placeholder = `≥ ${Number(data.km_min).toLocaleString('pt-PT')} km`;
+    } else if (temMax) {
+      texto = `Máximo: ${Number(data.km_max).toLocaleString('pt-PT')} km`;
+      kmInput.placeholder = `≤ ${Number(data.km_max).toLocaleString('pt-PT')} km`;
+    } else {
+      texto = '';
+      kmInput.placeholder = '—';
+    }
+    if (kmHint)kmHint.textContent = texto;
+  } catch(e) { console.error('Erro ao buscar limites (fuel):', e); }
+}
+
+// ── Abrir modais de edição pré-preenchidos ────────────────────────────────────
+async function fetchEditMaintLimits() {
+  const dataVal   = document.getElementById('edit-maint-data').value;
+  const planId    = document.getElementById('edit-maint-plan-id').value;
+  const recordId  = document.getElementById('edit-maint-record-id').value;
+  const kmInput   = document.getElementById('edit-maint-km');
+  const kmHint    = document.getElementById('edit-maint-km-hint');
+  const dataInput = document.getElementById('edit-maint-data');
+  const dataHint  = document.getElementById('edit-maint-data-hint');
+  const errorBox  = document.querySelector('#modal-edit-maint .modal-error-box');
+  const guardarBtn = document.getElementById('edit-maint-submit');
+
+  if (!dataVal) return;
+
+  const params = new URLSearchParams({ data: dataVal, record_id: recordId });
+  if (planId) params.append('plan_id', planId);
+
+  try {
+    const res  = await fetch(LIMITS_URL + '?' + params);
+    const data = await res.json();
+
+    if (errorBox) { errorBox.textContent = ''; errorBox.style.display = 'none'; }
+
+    if (data.data_min) {
+      dataInput.min = data.data_min;
+      if (dataHint) {
+        const d = data.data_min.split('-');
+        dataHint.textContent = `Não pode ser anterior a ${d[2]}/${d[1]}/${d[0]}`;
+      }
+    } else {
+      dataInput.removeAttribute('min');
+      if (dataHint) dataHint.textContent = '';
+    }
+
+    if (data.erro) {
+      if (errorBox) { errorBox.textContent = data.erro; errorBox.style.display = 'block'; autoHideError(errorBox);}
+      kmInput.readOnly = true;            
+      kmInput.style.opacity = '0.5';
+      if (guardarBtn) {
+        guardarBtn.disabled = true;
+        guardarBtn.dataset.blockedByDateError = 'true';
+      }
+      if (kmHint) kmHint.textContent = 'Corrige o erro de data primeiro.';
+      return;
+    }
+
+    kmInput.readOnly = false;        
+    kmInput.style.opacity = '';
+    if (guardarBtn) {
+      guardarBtn.disabled = false;
+      delete guardarBtn.dataset.blockedByDateError;
+    }
+    
+    kmInput.min = data.km_min;
+    kmInput.max = data.km_max;
+    let texto = '';
+    const temMin = data.km_min && data.km_min > 1;
+    const temMax = data.km_max !== null && data.km_max !== undefined;
+    if (temMin && temMax) {
+      texto = `Entre ${Number(data.km_min).toLocaleString('pt-PT')} km e ${Number(data.km_max).toLocaleString('pt-PT')} km`;
+    } else if (temMin) {
+      texto = `Mínimo: ${Number(data.km_min).toLocaleString('pt-PT')} km`;
+    } else if (temMax) {
+      texto = `Máximo: ${Number(data.km_max).toLocaleString('pt-PT')} km`;
+    } else {
+      texto = '';
+    }
+    kmHint.textContent = texto;
+
+    if (window._erroInicial_maint) {
+      if (errorBox) { errorBox.textContent = window._erroInicial_maint; errorBox.style.display = 'block'; autoHideError(errorBox);}
+      window._erroInicial_maint = '';
+    }
+  } catch(e) {
+    console.error('Erro ao buscar limites maint edit', e);
+  }
+}
+
+function openEditMaint(id, nome, data, km, custo, notas, planId, erroInicial = '') {
+  document.getElementById('form-edit-maint').action = EDIT_URLS.maint(id);
+  document.getElementById('edit-maint-record-id').value = id;
+  document.getElementById('edit-maint-plan-id').value = planId;
+  document.getElementById('edit-maint-nome').value = nome;
+  document.getElementById('edit-maint-data').value = data;
+  document.getElementById('edit-maint-km').value = km;
+  document.getElementById('edit-maint-custo').value = custo;
+  document.getElementById('edit-maint-notas').value = notas;
+  const nomeInput = document.getElementById('edit-maint-nome');
+  const nomeGroup = document.getElementById('edit-maint-nome-group');
+  if (planId) { nomeGroup.style.display = 'none'; nomeInput.required = false; }
+  else { nomeGroup.style.display = 'block'; nomeInput.required = true; }
+
+  document.getElementById('edit-maint-km').readOnly = false;
+  document.getElementById('edit-maint-km').style.opacity = '';
+  const guardarBtn = document.getElementById('edit-maint-submit');
+  if (guardarBtn) guardarBtn.disabled = false;
+
+  window._erroInicial_maint = erroInicial;
+  fetchEditMaintLimits();
+  openModal('modal-edit-maint');
+}
+
+function resetFuelLimits() {
+  const kmInput = document.getElementById('modal-fuel-km-input');
+  const kmHint  = document.getElementById('modal-fuel-km-hint');
+  const guardarBtn = document.querySelector('#modal-fuel button[type="submit"]');
+  kmInput.min = 1;
+  kmInput.max = '';
+  kmInput.placeholder = '—';
+  kmInput.readOnly = true;
+  kmInput.style.opacity = '0.5';
+  if (guardarBtn) { guardarBtn.disabled = true; guardarBtn.dataset.blockedByDateError = 'true'; }
+  if (kmHint) kmHint.textContent = 'Escolha primeiro a data';
+}
+
+async function fetchEditFuelLimits() {
+  const dataVal  = document.getElementById('edit-fuel-data').value;
+  const recordId = document.getElementById('edit-fuel-record-id').value;
+  const kmInput  = document.getElementById('edit-fuel-km');
+  const kmHint   = document.getElementById('edit-fuel-km-hint');
+  const errorBox = document.querySelector('#modal-edit-fuel .modal-error-box');
+  const guardarBtn = document.getElementById('edit-fuel-submit');
+  if (!dataVal) return;
+  const params = new URLSearchParams({ data: dataVal, record_id: recordId, tipo: 'fuel' });
+  try {
+    const res  = await fetch(`${FUEL_LIMITS_URL}?${params}`);
+    const data = await res.json();
+    if (errorBox) { errorBox.textContent = ''; errorBox.style.display = 'none'; }
+
+    if (data.fuel_error) {
+      if (errorBox) { errorBox.textContent = data.fuel_error; errorBox.style.display = 'block'; autoHideError(errorBox); }
+      kmInput.readOnly = true;
+      kmInput.style.opacity = '0.5';
+      if (guardarBtn) {
+        guardarBtn.disabled = true;
+        guardarBtn.dataset.blockedByDateError = 'true';
+      }
+      document.getElementById('edit-fuel-data').max = "{{ hoje }}";
+      if (kmHint) kmHint.textContent = 'Corrige o erro de data primeiro.';
+      return;
+    }
+    kmInput.readOnly = false;
+    kmInput.style.opacity = '';
+    if (guardarBtn) {
+      guardarBtn.disabled = false;
+      delete guardarBtn.dataset.blockedByDateError;
+    }
+    kmInput.min = data.km_min;
+    kmInput.max = data.km_max;
+    let texto = '';
+    const temMin = data.km_min && data.km_min > 1;
+    const temMax = data.km_max !== null && data.km_max !== undefined;
+    if (temMin && temMax) {
+      texto = `Entre ${Number(data.km_min).toLocaleString('pt-PT')} km e ${Number(data.km_max).toLocaleString('pt-PT')} km`;
+    } else if (temMin) {
+      texto = `Mínimo: ${Number(data.km_min).toLocaleString('pt-PT')} km`;
+    } else if (temMax) {
+      texto = `Máximo: ${Number(data.km_max).toLocaleString('pt-PT')} km`;
+    } else {
+      texto = '';
+    }
+    if (kmHint) kmHint.textContent = texto;
+
+    if (window._erroInicial_fuel) {
+      if (errorBox) { errorBox.textContent = window._erroInicial_fuel; errorBox.style.display = 'block'; autoHideError(errorBox); }
+      window._erroInicial_fuel = '';
+    }
+  } catch(e) { console.error('Erro ao buscar limites (fuel edit):', e); }
+}
+
+function openEditFuel(id, data, km, litros, custo, local, erroInicial = '') {
+  document.getElementById('form-edit-fuel').action       = EDIT_URLS.fuel(id);
+  document.getElementById('edit-fuel-record-id').value   = id;
+  document.getElementById('edit-fuel-data').value        = data;
+  document.getElementById('edit-fuel-km').value          = km;
+  document.getElementById('edit-fuel-litros').value      = litros;
+  document.getElementById('edit-fuel-custo').value       = custo;
+  document.getElementById('edit-fuel-local').value       = local || '';
+  window._erroInicial_fuel = erroInicial;
+  fetchEditFuelLimits();
+  openModal('modal-edit-fuel');
+}
+
+async function fetchEditOdoLimits() {
+  const dataVal   = document.getElementById('edit-odo-data').value;
+  const recordId  = document.getElementById('edit-odo-record-id').value;
+  const kmInput   = document.getElementById('edit-odo-km');
+  const kmHint    = document.getElementById('edit-odo-km-hint');
+  const dateInput = document.getElementById('edit-odo-data');
+  const dateHint  = document.getElementById('edit-odo-data-hint');
+  const errorBox  = document.querySelector('#modal-edit-odo .modal-error-box');
+  const guardarBtn = document.getElementById('edit-odo-submit');
+
+  if (!dataVal) return;
+
+  const params = new URLSearchParams({ data: dataVal, record_id: recordId });
+  try {
+    const res  = await fetch(`${ODO_LIMITS_URL}?${params}`);
+    const data = await res.json();
+
+    if (errorBox) { errorBox.textContent = ''; errorBox.style.display = 'none'; }
+
+    if (data.odo_error) {
+      if (errorBox) { errorBox.textContent = data.odo_error; errorBox.style.display = 'block'; autoHideError(errorBox); }
+      kmInput.min = 1;
+      kmInput.max = '';
+      dateInput.min = data.data_min;
+      dateInput.max = "{{ hoje }}";
+      kmInput.readOnly = true;
+      kmInput.style.opacity = '0.5';
+      if (guardarBtn) {
+        guardarBtn.disabled = true;
+        guardarBtn.dataset.blockedByDateError = 'true';
+      }
+      if (kmHint) kmHint.textContent = 'Corrige o erro de data primeiro.';
+      return;
+    }
+    kmInput.readOnly = false;
+    kmInput.style.opacity = '';
+    if (guardarBtn) {
+      guardarBtn.disabled = false;
+      delete guardarBtn.dataset.blockedByDateError;
+    }
+    if (data.data_min) {
+      dateInput.min = data.data_min;
+      const d = data.data_min.split('-');
+      if (dateHint) dateHint.textContent = `Não pode ser anterior a ${d[2]}/${d[1]}/${d[0]}`;
+    } else {
+      dateInput.removeAttribute('min');
+      if (dateHint) dateHint.textContent = '';
+    }
+
+    kmInput.min = data.km_min;
+    kmInput.max = data.km_max;
+    let texto = '';
+    const temMin = data.km_min && data.km_min > 1;
+    const temMax = data.km_max !== null && data.km_max !== undefined;
+    if (temMin && temMax) {
+      texto = `Entre ${Number(data.km_min).toLocaleString('pt-PT')} km e ${Number(data.km_max).toLocaleString('pt-PT')} km`;
+    } else if (temMin) {
+      texto = `Mínimo: ${Number(data.km_min).toLocaleString('pt-PT')} km`;
+    } else if (temMax) {
+      texto = `Máximo: ${Number(data.km_max).toLocaleString('pt-PT')} km`;
+    } else {
+      texto = '';
+    }
+    if (kmHint) kmHint.textContent = texto;
+
+    if (window._erroInicial_odo) {
+      if (errorBox) { errorBox.textContent = window._erroInicial_odo; errorBox.style.display = 'block'; autoHideError(errorBox); }
+      window._erroInicial_odo = '';
+    }
+  } catch(e) { console.error('Erro ao buscar limites (odo edit):', e); }
+}
+
+async function fetchOdoLimits() {
+  const dataVal = document.getElementById('modal-odo-data-input').value;
+  const dataInput = document.getElementById('modal-odo-data-input');
+  const dataHint = document.getElementById('modal-odo-data-hint');
+  const kmInput = document.getElementById('modal-km-input');
+  const kmHint = document.getElementById('modal-odo-km-hint');
+  const errorBox = document.querySelector('#modal-odometro .modal-error-box');
+  const guardarBtn = document.querySelector('#modal-odometro button[type="submit"]');
+
+  if (!dataVal) return;
+
+  const params = new URLSearchParams({ data: dataVal });
+
+  try {
+    const res = await fetch(`${ODO_LIMITS_URL}?${params}`);
+    const data = await res.json();
+
+    if (data.data_min) {
+      dataInput.min = data.data_min;
+      const d = data.data_min.split('-');
+      if (dataHint) {
+        dataHint.textContent = `Não pode ser anterior a ${d[2]}/${d[1]}/${d[0]}`;
+      }
+    } else {
+      dataInput.removeAttribute('min');
+      if (dataHint) {
+        dataHint.textContent = 'Data do registo';
+      }
+    }
+
+    if (data.odo_error) {
+      if (errorBox) {
+        errorBox.textContent = data.odo_error;
+        errorBox.style.display = 'block';
+      }
+      if (guardarBtn) {
+        guardarBtn.disabled = true;
+        guardarBtn.dataset.blockedByDateError = 'true';
+      }
+      kmInput.readOnly = true;
+      kmInput.style.opacity = '0.5';
+
+      if (data.data_min) {
+        dataInput.min = data.data_min;
+      }
+
+      if (kmHint) {
+        kmHint.textContent = 'Corrige o erro de data primeiro.';
+      }
+      return;
+    }
+
+    if (errorBox) {
+      errorBox.textContent = '';
+      errorBox.style.display = 'none';
+    }
+    if (guardarBtn) {
+      guardarBtn.disabled = false;
+      delete guardarBtn.dataset.blockedByDateError;
+    }
+    kmInput.readOnly = false;
+    kmInput.style.opacity = '';
+
+    if (data.data_min) {
+      dataInput.min = data.data_min;
+    }
+
+    kmInput.min = data.km_min;
+    kmInput.max = data.km_max ?? '';
+    kmInput.placeholder = data.km_min ? `≥ ${Number(data.km_min).toLocaleString('pt-PT')} km` : '';
+
+    if (kmHint) {
+      if (data.km_max !== null && data.km_max !== undefined) {
+        kmHint.textContent = `Entre ${Number(data.km_min).toLocaleString('pt-PT')} km e ${Number(data.km_max).toLocaleString('pt-PT')} km`;
+      } else {
+        kmHint.textContent = `Mínimo: ${Number(data.km_min).toLocaleString('pt-PT')} km`;
+      }
+    }
+
+  } catch (e) {
+    console.error('Erro ao buscar limites (odo add):', e);
+  }
+}
+
+function openEditOdo(id, data, km, erroInicial = '') {
+  document.getElementById('form-edit-odo').action        = EDIT_URLS.odo(id);
+  document.getElementById('edit-odo-record-id').value    = id;
+  document.getElementById('edit-odo-data').value         = data;
+  document.getElementById('edit-odo-km').value           = km;
+  window._erroInicial_odo = erroInicial;
+  fetchEditOdoLimits();
+  openModal('modal-edit-odo');
+}
+
+// ── Eliminar último registo ───────────────────────────────────────────────────
+function confirmDeleteLast(tipo, id, nome) {
+  document.getElementById('delete-last-nome').textContent = nome;
+  document.getElementById('form-delete-last').action = DELETE_URLS[tipo](id);
+  document.getElementById('btn-confirm-delete-last').onclick = function() {
+    document.getElementById('form-delete-last').submit();
+  };
+  openModal('modal-delete-last');
+}
+
+// ── Eliminar plano ────────────────────────────────────────────────────────────
+function confirmDeletePlan(planId, planNome) {
+  document.getElementById('delete-plan-nome').textContent = planNome;
+  document.getElementById('btn-confirm-delete').onclick = function() {
+    document.getElementById('delete-plan-form-' + planId).submit();
+  };
+  openModal('modal-delete-plan');
+}
+
+// ── Tabs do histórico ─────────────────────────────────────────────────────────
+function switchTab(event, tabId) {
+  document.querySelectorAll('.htab-content').forEach(el => { el.classList.remove('active'); el.style.display = 'none'; });
+  document.querySelectorAll('.htab').forEach(el => el.classList.remove('active'));
+  const target = document.getElementById(tabId);
+  target.classList.add('active');
+  target.style.display = 'block';
+  event.target.classList.add('active');
+}
+
+// ── Filtro de manutenções ─────────────────────────────────────────────────────
+function filterMaint() {
+  const planId = document.getElementById('filter-maint-plan').value;
+  document.querySelectorAll('.hist-maint-item').forEach(item => {
+    item.style.display = (!planId || item.dataset.planId === planId) ? 'flex' : 'none';
+  });
+}
+
+// ── Registar Manutenção ───────────────────────────────────────────────────────
+function toggleManualNome() {
+  const planSelect = document.getElementById('plan-select');
+  const nomeGroup  = document.getElementById('nome-manual-group');
+  const nomeInput  = document.getElementById('nome-manual-input');
+  if (!planSelect) return;
+  if (planSelect.value === '') { nomeGroup.style.display = 'block'; nomeInput.required = true; }
+  else { nomeGroup.style.display = 'none'; nomeInput.required = false; nomeInput.value = ''; }
+}
+document.addEventListener('DOMContentLoaded', toggleManualNome);
+
+{% if maint_plan_id %}
+document.addEventListener('DOMContentLoaded', function() {
+  const planSelect = document.getElementById('plan-select');
+  if (planSelect) { planSelect.value = "{{ maint_plan_id }}"; toggleManualNome(); }
+});
+{% endif %}
+
+function resetMaintLimits() {
+  const kmInput   = document.getElementById('maint-km-input');
+  const dataInput = document.getElementById('maint-data-input');
+  const kmHint    = document.getElementById('maint-km-hint');
+  const dataHint  = document.getElementById('maint-data-hint');
+  const guardarBtn = document.querySelector('#modal-maint button[type="submit"]');
+  kmInput.min = 1; kmInput.max = ''; kmInput.placeholder = '—'; kmInput.value = '';
+  kmInput.readOnly = true;
+  kmInput.style.opacity = '0.5';
+  if (guardarBtn) { guardarBtn.disabled = true; guardarBtn.dataset.blockedByDateError = 'true'; }
+  if (kmHint)   kmHint.textContent   = 'Escolha primeiro a data';
+  if (dataHint) dataHint.textContent = 'Data em que o serviço foi realizado';
+  dataInput.min = '';
+}
+
+async function fetchMaintLimits() {
+  const planId    = document.getElementById('plan-select').value;
+  const dataVal   = document.getElementById('maint-data-input').value;
+  const kmInput   = document.getElementById('maint-km-input');
+  const kmHint    = document.getElementById('maint-km-hint');
+  const dataInput = document.getElementById('maint-data-input');
+  const dataHint  = document.getElementById('maint-data-hint');
+  const errorBox  = document.querySelector('#modal-maint .modal-error-box');
+  const guardarBtn = document.querySelector('#modal-maint button[type="submit"]');
+  if (!dataVal) {
+    kmInput.min = 1; kmInput.max = ''; kmInput.placeholder = '—'; kmInput.value = '';
+    kmInput.readOnly = true; 
+    kmInput.style.opacity = '0.5'; 
+    if (guardarBtn) { guardarBtn.disabled = true; guardarBtn.dataset.blockedByDateError = 'true'; }
+    if (kmHint) kmHint.textContent = 'Escolha primeiro a data';
+    if (errorBox) {
+      if (window._erroInicial_maint) {
+        errorBox.textContent = window._erroInicial_maint;
+        errorBox.style.display = 'block';
+        autoHideError(errorBox);
+        window._erroInicial_maint = '';
+      } else {
+        errorBox.textContent = '';
+        errorBox.style.display = 'none';
+      }
+    }
+    return;
+}
+  const params = new URLSearchParams({ data: dataVal });
+  if (planId) params.append('plan_id', planId);
+  try {
+    const res  = await fetch(`${LIMITS_URL}?${params}`);
+    const data = await res.json();
+    if (errorBox && !window._erroInicial_maint) {
+      errorBox.textContent = '';
+      errorBox.style.display = 'none';
+    }
+    if (data.data_min) {
+      dataInput.min = data.data_min;
+      const d = data.data_min.split('-');
+      if (dataHint) dataHint.textContent = `Não pode ser anterior a ${d[2]}/${d[1]}/${d[0]}`;
+    } else { dataInput.min = ''; if (dataHint) dataHint.textContent = 'Data em que o serviço foi realizado'; }
+    if (data.erro) {
+      if (errorBox) { errorBox.textContent = data.erro; errorBox.style.display = 'block'; autoHideError(errorBox); }
+      if (guardarBtn) { guardarBtn.disabled = true; guardarBtn.dataset.blockedByDateError = 'true'; }
+      kmInput.min = data.km_min || 1; kmInput.max = ''; kmInput.value = ''; kmInput.placeholder = '—';
+      kmInput.readOnly = true;  
+      kmInput.style.opacity = '0.5';
+      if (kmHint) kmHint.textContent = 'Corrige o erro acima primeiro';
+      return;
+    }
+    if (guardarBtn) { guardarBtn.disabled = false; delete guardarBtn.dataset.blockedByDateError; }
+    kmInput.min = data.km_min;
+    kmInput.max = data.km_max;
+    kmInput.readOnly = false; 
+    kmInput.style.opacity = '';
+    let texto = '';
+    const temMin = data.km_min && data.km_min > 1;
+    const temMax = data.km_max !== null && data.km_max !== undefined;
+    if (temMin && temMax) {
+      texto = `Entre ${Number(data.km_min).toLocaleString('pt-PT')} km e ${Number(data.km_max).toLocaleString('pt-PT')} km`;
+      kmInput.placeholder = `${Number(data.km_min).toLocaleString('pt-PT')} - ${Number(data.km_max).toLocaleString('pt-PT')} km`;
+    } else if (temMin) {
+      texto = `Mínimo: ${Number(data.km_min).toLocaleString('pt-PT')} km`;
+      kmInput.placeholder = `≥ ${Number(data.km_min).toLocaleString('pt-PT')} km`;
+    } else if (temMax) {
+      texto = `Máximo: ${Number(data.km_max).toLocaleString('pt-PT')} km`;
+      kmInput.placeholder = `≤ ${Number(data.km_max).toLocaleString('pt-PT')} km`;
+    } else {
+      texto = '';
+      kmInput.placeholder = '—';
+    }
+    if (kmHint) kmHint.textContent = texto;
+    if (window._erroInicial_maint) {
+      if (errorBox) {
+        errorBox.textContent = window._erroInicial_maint;
+        errorBox.style.display = 'block';
+      }
+      window._erroInicial_maint = '';
+    }
+
+  } catch(e) { console.error('Erro ao buscar limites:', e); }
+}
+
+function onPlanOrDateChange() { toggleManualNome(); fetchMaintLimits(); }
+
+document.addEventListener('DOMContentLoaded', function() {
+  const planSelect = document.getElementById('plan-select');
+  const dataInput  = document.getElementById('maint-data-input');
+  if (planSelect) planSelect.addEventListener('change', onPlanOrDateChange);
+  if (dataInput)  dataInput.addEventListener('change', fetchMaintLimits);
+  {% if open_modal == "maint" %}
+    window._erroInicial_maint = {{ maint_error | tojson if maint_error else '""' }};
+    setTimeout(fetchMaintLimits, 100);
+  {% endif %}
+  
+  resetMaintLimits();
+  resetFuelLimits();
+});
+
+function openHistoryTab(tabId) {
+  openModal('modal-history');
+  document.querySelectorAll('.htab-content').forEach(el => {
+    el.classList.remove('active');
+    el.style.display = 'none';
+  });
+  document.querySelectorAll('.htab').forEach(el => el.classList.remove('active'));
+  const target = document.getElementById(tabId);
+  if (target) {
+    target.classList.add('active');
+    target.style.display = 'block';
+  }
+  const tabs = document.querySelectorAll('.htab');
+  const tabIds = ['htab-maint', 'htab-fuel', 'htab-odo'];
+  const idx = tabIds.indexOf(tabId);
+  if (tabs[idx]) tabs[idx].classList.add('active');
+}
+
+// ── Anti-spam — bloquear botões de submit após clique ──
+document.addEventListener('DOMContentLoaded', function () {
+
+  // Todos os formulários da página
+  document.querySelectorAll('form').forEach(function (form) {
+    form.addEventListener('submit', function (e) {
+      if (!form.checkValidity()) return; 
+
+      const blocked = form.querySelector('[data-blocked-by-date-error="true"]');
+      if (blocked) { e.preventDefault(); return; }
+
+      const btn = form.querySelector('button[type="submit"]');
+      if (btn) {
+        btn.disabled = true;
+        btn.style.opacity = '0.6';
+        btn.style.cursor  = 'not-allowed';
+
+        btn.dataset.originalText = btn.innerHTML;
+        btn.innerHTML = '⏳ A guardar...';
+
+        setTimeout(() => {
+          btn.disabled  = false;
+          btn.style.opacity = '';
+          btn.style.cursor  = '';
+          btn.innerHTML = btn.dataset.originalText;
+        }, 8000);
+      }
+    });
+  });
+
+});
+</script>
+{% endblock %}

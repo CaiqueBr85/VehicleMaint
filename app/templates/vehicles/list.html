@@ -1,0 +1,417 @@
+{% extends "base.html" %}
+{% block title %}Os Meus Veículos – VehicleMaint{% endblock %}
+{% block content %}
+
+<div class="page-top">
+  <div>
+    <h1>Os Meus Veículos</h1>
+    <p>Gestão e acompanhamento das manutenções</p>
+  </div>
+  <div class="page-top-actions">
+    <a href="{{ url_for('transfers.inbox') }}" class="btn btn-secondary" style="position:relative;">
+      📥 Transferências Recebidas
+      {% if pendentes_recebidas %}
+        <span style="position:absolute;top:-6px;right:-6px;background:#ef4444;color:#fff;font-size:.65rem;font-weight:800;width:18px;height:18px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:2px solid #080b12;">{{ pendentes_recebidas|length }}</span>
+      {% endif %}
+    </a>
+    <a href="{{ url_for('transfers.outbox') }}" class="btn btn-secondary" style="position:relative;overflow:visible;">
+      📤 Transferências Enviadas
+      {% if pendentes_enviadas %}
+        <span style="position:absolute;top:-6px;right:-6px;background:#ef4444;color:#fff;
+                    font-size:.65rem;font-weight:800;width:18px;height:18px;border-radius:50%;
+                    display:flex;align-items:center;justify-content:center;
+                    border:2px solid #080b12;z-index:10;">{{ pendentes_enviadas|length }}</span>
+      {% endif %}
+    </a>
+    <a href="{{ url_for('vehicles.add') }}" class="btn-add"><span>+</span> Novo Veículo</a>
+  </div>
+</div>
+
+<div class="filter-bar">
+  <div class="search-wrap">
+    <input type="text" id="search-input" placeholder="Pesquisar veículo..." oninput="filterCards()">
+  </div>
+  <div class="chips">
+    <button type="button" class="chip active" onclick="setChip(this,'todos')">Todos</button>
+    <button type="button" class="chip" onclick="setChip(this,'ok')">✓ OK</button>
+    <button type="button" class="chip" onclick="setChip(this,'warn')">⚠ Quase a vencer</button>
+    <button type="button" class="chip" onclick="setChip(this,'exp')">✕ Vencido</button>
+  </div>
+  <span class="count" id="count-label">{{ vehicles|length }} veículo{{ 's' if vehicles|length != 1 else '' }}</span>
+</div>
+
+<div class="grid" id="vehicles-grid">
+  {% for v in vehicles %}
+    {% set km_atual = v.get_odometer_current() %}
+    {% set plans = v.get_active_plans() | selectattr("nome", "ne", "Manual") | list %}
+    {% set plans_sorted_vehicle = plans_sorted_map.get(v.id, []) %}
+
+    {# Determinar status geral do veículo #}
+    {% set has_expired = namespace(val=false) %}
+    {% set has_warn = namespace(val=false) %}
+    {% for p in plans %}
+      {% if p.get_status() == "Vencida" %}{% set has_expired.val = true %}{% endif %}
+      {% if p.get_status() == "QuaseVencida" %}{% set has_warn.val = true %}{% endif %}
+    {% endfor %}
+
+    {% if has_expired.val %}
+      {% set status_class = "expired" %}{% set banner_class = "banner-expired" %}
+      {% set glow_class = "banner-glow-expired" %}{% set badge_class = "badge-expired" %}
+      {% set badge_label = "● Vencido" %}{% set chip_key = "exp" %}
+    {% elif has_warn.val %}
+      {% set status_class = "warn" %}{% set banner_class = "banner-warn" %}
+      {% set glow_class = "banner-glow-warn" %}{% set badge_class = "badge-warn" %}
+      {% set badge_label = "● Atenção" %}{% set chip_key = "warn" %}
+    {% else %}
+      {% set status_class = "ok" %}{% set banner_class = "banner-ok" %}
+      {% set glow_class = "banner-glow-ok" %}{% set badge_class = "badge-ok" %}
+      {% set badge_label = "● OK" %}{% set chip_key = "ok" %}
+    {% endif %}
+
+    {# Calcular saúde geral — fórmula ponderada igual ao detail.html #}
+    {% if plans|length == 0 %}
+      {% set health_pct = 100 %}
+    {% else %}
+      {% set ns2 = namespace(vencidas=0, quase=0) %}
+      {% for p in plans %}
+        {% if p.get_status() == "Vencida" %}{% set ns2.vencidas = ns2.vencidas + 1 %}
+        {% elif p.get_status() == "QuaseVencida" %}{% set ns2.quase = ns2.quase + 1 %}
+        {% endif %}
+      {% endfor %}
+      {% set health_pct = (100 - ((ns2.vencidas * 50 + ns2.quase * 25) / (plans|length))) | int %}
+      {% if health_pct < 0 %}{% set health_pct = 0 %}{% endif %}
+    {% endif %}
+
+    {% if health_pct >= 70 %}
+      {% set health_bar = "linear-gradient(90deg,#00e5a0,#00b4d8)" %}
+      {% set health_color = "#00e5a0" %}
+    {% elif health_pct >= 40 %}
+      {% set health_bar = "linear-gradient(90deg,#eab308,#f59e0b)" %}
+      {% set health_color = "#f59e0b" %}
+    {% else %}
+      {% set health_bar = "linear-gradient(90deg,#ef4444,#f97316)" %}
+      {% set health_color = "#ef4444" %}
+    {% endif %}
+
+    {# Tipo emoji #}
+    {% set tipo = (v.tipo or 'outro') %}
+    {% if tipo == 'moto' %}{% set tipo_emoji = '🏍️' %}
+    {% elif tipo == 'carro' %}{% set tipo_emoji = '🚗' %}
+    {% elif tipo == 'suv' %}{% set tipo_emoji = '🚙' %}
+    {% elif tipo == 'carrinha' %}{% set tipo_emoji = '🛻' %}
+    {% else %}{% set tipo_emoji = '🚘' %}
+    {% endif %}
+    
+
+    <div class="vcard {{ status_class }}" data-status="{{ chip_key }}" data-name="{{ v.marca }} {{ v.modelo }} {{ v.matricula }}">
+      <div class="vcard-banner {{ banner_class }}">
+        <div class="{{ glow_class }}"></div>
+        <span>{{ tipo_emoji }}</span>
+        <span class="vcard-badge {{ badge_class }}">{{ badge_label }}</span>
+      </div>
+
+      <div class="vcard-body">
+        <div class="vcard-name">
+          {{ v.marca }} {{ v.modelo }}
+          <a href="{{ url_for('vehicles.detail', vehicle_id=v.id) }}">Ver detalhes →</a>
+        </div>
+        {% if v.matricula %}
+          <span class="vcard-plate">{{ v.matricula }}</span>
+        {% endif %}
+
+        <div class="health-bar-wrap">
+          <div class="health-label">
+            <span>Saúde geral</span>
+            <strong style="color:{{ health_color }}">{{ health_pct }}%</strong>
+          </div>
+          <div class="health-track">
+            <div class="health-fill" style="width:{{ health_pct }}%;background:{{ health_bar }}"></div>
+          </div>
+        </div>
+
+        <div class="vcard-stats">
+          <div class="stat">
+            <span class="stat-label">Odómetro</span>
+            <span class="stat-value">{{ "{:,.0f}".format(km_atual).replace(",", " ") }} km</span>
+          </div>
+          <div class="stat">
+            <span class="stat-label">Combustível</span>
+            <span class="stat-value">{{ v.combustivel|capitalize if v.combustivel else "—" }}</span>
+          </div>
+          <div class="stat">
+            <span class="stat-label">Planos</span>
+            <span class="stat-value">{{ plans|length }} ativo{{ 's' if plans|length != 1 else '' }}</span>
+          </div>
+        </div>
+      </div>
+      
+      {% if plans_sorted_vehicle %}
+      <div class="vcard-maint">
+        <div class="maint-title">Próximas manutenções</div>
+        {% for p in plans_sorted_vehicle[:2] %}
+          {% set status = p.get_status() %}
+          {% set next_date, next_km, date_is_estimate = p.calculate_next_due() %}
+          {% set current_km = km_atual %}
+          {% set daily_avg = v.get_daily_avg_km() or 20 %}
+
+          {% if next_km is not none %}
+            {% set km_restantes = next_km - current_km %}
+          {% else %}
+            {% set km_restantes = None %}
+          {% endif %}
+
+          {% set perc_ns = namespace(km=None, date=None, final=0) %}
+
+          {# Progresso por km #}
+          {% if next_km is not none and p.ultimo_km is not none and next_km > p.ultimo_km %}
+            {% set perc_ns.km = (((current_km - p.ultimo_km) * 100.0) / (next_km - p.ultimo_km))|int %}
+            {% if perc_ns.km < 0 %}{% set perc_ns.km = 0 %}{% endif %}
+            {% if perc_ns.km > 100 %}{% set perc_ns.km = 100 %}{% endif %}
+          {% elif next_km is not none and current_km >= next_km %}
+            {% set perc_ns.km = 100 %}
+          {% endif %}
+
+          {# Progresso por data #}
+          {% if next_date and p.ultimo_data and next_date > p.ultimo_data %}
+            {% set dias_total = (next_date - p.ultimo_data).days %}
+            {% set dias_passados = (hoje_dt - p.ultimo_data).days %}
+            {% if dias_total > 0 %}
+              {% set perc_ns.date = ((dias_passados * 100.0) / dias_total)|int %}
+              {% if perc_ns.date < 0 %}{% set perc_ns.date = 0 %}{% endif %}
+              {% if perc_ns.date > 100 %}{% set perc_ns.date = 100 %}{% endif %}
+            {% endif %}
+          {% elif next_date and hoje_dt >= next_date %}
+            {% set perc_ns.date = 100 %}
+          {% endif %}
+
+          {# Escolher o critério mais avançado #}
+          {% if perc_ns.km is not none and perc_ns.date is not none %}
+            {% set perc_ns.final = [perc_ns.km, perc_ns.date]|max %}
+          {% elif perc_ns.km is not none %}
+            {% set perc_ns.final = perc_ns.km %}
+          {% elif perc_ns.date is not none %}
+            {% set perc_ns.final = perc_ns.date %}
+          {% else %}
+            {% set perc_ns.final = 0 %}
+          {% endif %}
+
+          {% set perc = perc_ns.final %}
+
+          {% if status == 'Vencida' %}
+            {% set estado_class = 'expired' %}
+            {% set label_estado = '▲ VENCIDO' %}
+            {% set estilo_barra = 'background:#ef4444;box-shadow:0 0 8px rgba(239,68,68,.5)' %}
+          {% elif status == 'QuaseVencida' %}
+            {% set estado_class = 'warn' %}
+            {% set label_estado = '⚠' %}
+            {% set estilo_barra = 'background:linear-gradient(90deg,#22c55e 0%,#eab308 45%,#ef4444 100%)' %}
+          {% else %}
+            {% set estado_class = '' %}
+            {% set label_estado = '' %}
+            {% set estilo_barra = 'background:#22c55e' %}
+          {% endif %}
+
+          <div class="maint-item">
+            <div class="maint-row">
+              <span class="maint-name">
+                <span class="maint-icon">🔧</span>{{ p.nome }}
+              </span>
+              <span class="maint-km {{ estado_class }}">
+                {% if km_restantes is not none and next_km is not none %}
+                  {% if km_restantes > 0 %}
+                    <strong>Faltam {{ "{:,.0f}".format(km_restantes).replace(",", " ") }} km</strong>
+                  {% else %}
+                    <strong>Vencido há {{ "{:,.0f}".format(-km_restantes).replace(",", " ") }} km</strong>
+                  {% endif %}
+                  <span class="dvc-bar-date-est">({{ "{:,.0f}".format(current_km).replace(",", " ") }} / {{ "{:,.0f}".format(next_km).replace(",", " ") }} km)</span>
+                  {% if next_date %}
+                    <span class="dvc-bar-date-est">ou {{ "Prev. " if date_is_estimate }}{{ next_date.strftime('%d/%m/%Y') }}</span>
+                  {% endif %}
+                {% elif next_date %}
+                  {% if date_is_estimate %}<span class="dvc-bar-date-est">Previsto</span>{% endif %}
+                  <strong>{{ next_date.strftime('%d/%m/%Y') }}</strong>
+                {% else %}
+                  Sem registos
+                {% endif %}
+                {% if label_estado %}<em>{{ label_estado }}</em>{% endif %}
+              </span>
+            </div>
+            <div class="bar-track"><div class="bar-fill" style="width:{{ perc }}%;{{ estilo_barra }}"></div></div>
+          </div>
+        {% endfor %}
+        {% if plans_sorted_vehicle|length > 2 %}
+          <div class="dvc-more-plans">+ {{ plans_sorted_vehicle|length - 2 }} plano(s) mais</div>
+        {% endif %}
+      </div>
+    {% endif %}
+      <div class="vcard-footer">
+        <div class="last-service-block">
+          <div class="last-service-label">Última manutenção:</div>
+          {% set last_m = last_maintenance_map.get(v.id) %}
+          {% if last_m %}
+            <div class="last-service-date">{{ last_m.data.strftime('%d/%m/%Y') }}</div>
+          {% else %}
+            <div class="last-service-date">Sem registos</div>
+          {% endif %}
+        </div>
+
+        <div class="vcard-actions">
+          <a href="{{ url_for('vehicles.edit', vehicle_id=v.id) }}" class="vcard-btn vcard-btn-edit">
+            <span class="vcard-btn-ic">✏️</span>
+            <span class="vcard-btn-label">Editar<br>Veículo</span>
+          </a>
+
+          {% set tem_pendente = v.transfer_requests | selectattr('estado.value', 'equalto', 'pendente') | list %}
+          {% if tem_pendente %}
+            <button class="vcard-btn vcard-btn-transfer" disabled title="Já existe um pedido pendente">
+              <span class="vcard-btn-ic">🔁</span>
+              <span class="vcard-btn-label">Trans.<br>Pendente</span>
+            </button>
+          {% else %}
+            <a href="{{ url_for('transfers.new', vehicle_id=v.id) }}" class="vcard-btn vcard-btn-transfer">
+              <span class="vcard-btn-ic">🔁</span>
+              <span class="vcard-btn-label">Transferir<br>Veículo</span>
+            </a>
+          {% endif %}
+
+          <button type="button"
+                class="vcard-btn vcard-btn-remove"
+                onclick="abrirModalRemover('{{ url_for('vehicles.delete', vehicle_id=v.id) }}', '{{ v.marca }} {{ v.modelo }}')">
+          <span class="vcard-btn-ic">🗑</span>
+          <span class="vcard-btn-label">Remover<br>Veículo</span>
+        </button>
+        </div>
+      </div>
+    </div>
+  {% endfor %}
+
+  <a href="{{ url_for('vehicles.add') }}" class="vcard-add">
+    <div class="add-circle">+</div>
+    <span>Adicionar novo veículo</span>
+  </a>
+
+</div>
+<!-- MODAL REMOVER VEÍCULO -->
+<div id="modal-remover-veiculo" style="
+  display:none;position:fixed;inset:0;z-index:1000;
+  background:rgba(0,0,0,.65);backdrop-filter:blur(4px);
+  align-items:center;justify-content:center;">
+  <div style="
+    background:#12172a;border:1px solid #1e2740;border-radius:16px;
+    padding:32px;max-width:440px;width:90%;box-shadow:0 20px 60px rgba(0,0,0,.6);">
+
+    <h3 style="margin:0 0 16px;font-size:1.1rem;display:flex;align-items:center;gap:8px;">
+      🗑 Remover Veículo
+    </h3>
+
+    <div style="background:#2a1a1a;border:1px solid #5c2020;border-radius:10px;padding:16px;margin-bottom:24px;">
+      <p style="margin:0 0 8px;color:#f87171;font-weight:700;">
+        ⚠ Atenção
+      </p>
+      <p style="margin:0 0 8px;color:#e2e8f0;font-size:.93rem;">
+        Tens a certeza que queres remover o veículo
+        <strong id="modal-remover-nome" style="color:#fff"></strong>?
+      </p>
+      <p style="margin:0;font-size:.85rem;color:#94a3b8;">
+        Esta ação irá eliminar também <strong>todos os planos e registos</strong>
+        associados e <strong>não pode ser desfeita</strong>.
+      </p>
+    </div>
+
+    <div style="display:flex;gap:12px;justify-content:flex-end;">
+      <button type="button"
+              onclick="fecharModalRemover()"
+              style="
+                padding:10px 20px;border-radius:8px;border:1px solid #2d3a55;
+                background:#1a2236;color:#e2e8f0;cursor:pointer;font-size:.9rem;font-weight:600;">
+        Cancelar
+      </button>
+
+      <form id="modal-remover-form" method="POST" action="">
+        <button type="submit" style="
+          padding:10px 20px;border-radius:8px;border:none;
+          background:#dc2626;color:#fff;cursor:pointer;
+          font-size:.9rem;font-weight:700;
+          display:flex;align-items:center;gap:8px;">
+          🗑 Remover
+        </button>
+      </form>
+    </div>
+  </div>
+</div>
+{% if not vehicles %}
+<div style="text-align:center;padding:80px 32px;color:#5a6478">
+  <div style="font-size:3rem;margin-bottom:16px">🚘</div>
+  <p style="font-size:1rem;font-weight:700;color:#8892a4;margin-bottom:8px">Ainda não tens veículos</p>
+  <p style="font-size:.87rem;margin-bottom:24px">Adiciona o teu primeiro veículo para começar.</p>
+  <a href="{{ url_for('vehicles.add') }}" class="btn-add">+ Novo Veículo</a>
+</div>
+{% endif %}
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+let activeChip = 'todos';
+
+function setChip(el, key){
+  document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+  el.classList.add('active');
+  activeChip = key;
+  filterCards();
+}
+
+function filterCards(){
+  const input = document.getElementById('search-input');
+  const count = document.getElementById('count-label');
+  const cards = document.querySelectorAll('.vcard[data-status]');
+  const q = (input ? input.value : '').toLowerCase().trim();
+  let visible = 0;
+
+  cards.forEach(card => {
+    const status = (card.dataset.status || '').toLowerCase();
+    const name   = (card.dataset.name  || '').toLowerCase();
+    const matchStatus = activeChip === 'todos' || status === activeChip;
+    const matchSearch = !q || name.includes(q);
+    const show = matchStatus && matchSearch;
+    card.style.display = show ? '' : 'none';
+    if (show) visible++;
+  });
+
+  if (count) count.textContent = visible + (visible === 1 ? ' veículo' : ' veículos');
+}
+
+document.addEventListener('DOMContentLoaded', function(){ filterCards(); });
+
+document.querySelectorAll('.vcard').forEach(card => {
+  card.addEventListener('click', function(e){
+    if (e.target.closest('a, button, form')) return;
+    const link = card.querySelector('.vcard-name a');
+    if (link) window.location.href = link.href;
+  });
+});
+
+/* ── Modal Remover Veículo ── */
+function abrirModalRemover(action, nome) {
+  document.getElementById('modal-remover-nome').textContent = nome;
+  document.getElementById('modal-remover-form').action = action;
+  const modal = document.getElementById('modal-remover-veiculo');
+  modal.style.display = 'flex';
+}
+
+function fecharModalRemover() {
+  document.getElementById('modal-remover-veiculo').style.display = 'none';
+}
+
+// Fechar ao clicar fora do modal
+document.getElementById('modal-remover-veiculo')
+  .addEventListener('click', function(e){
+    if (e.target === this) fecharModalRemover();
+  });
+
+// Fechar com tecla Escape
+document.addEventListener('keydown', function(e){
+  if (e.key === 'Escape') fecharModalRemover();
+});
+</script>
+{% endblock %}

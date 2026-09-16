@@ -1,0 +1,285 @@
+{% extends "base.html" %}
+{% block title %}Chat IA — VehicleMaint{% endblock %}
+
+{% block content %}
+<div class="container">
+
+  <!-- Toggle (visível no mobile) -->
+  <button class="side-toggle-btn" id="side-toggle-btn" onclick="toggleSideCard()">▼ Sugestões &amp; veículos</button>
+
+  <div class="chat-layout">
+
+    <!-- Painel esquerdo -->
+    <aside class="side-card" id="side-card">
+      <div>
+        <div class="side-title">Como posso ajudar?</div><br>
+        <p class="side-desc">Faz perguntas em linguagem natural sobre planos de manutenção, intervalos de troca de óleo ou interpretação dos estados do dashboard.</p>
+      </div>
+      <div class="side-divider"></div>
+      <div>
+        <div class="side-subtitle">Sugestões rápidas</div><br>
+        <div class="side-chip-row">
+          <div class="side-chip" onclick="useChip(this)">Quando devo trocar o óleo da Honda CB650R?</div>
+          <div class="side-chip" onclick="useChip(this)">Explica a regra "whichever comes first".</div>
+          <div class="side-chip" onclick="useChip(this)">Que manutenções são críticas para segurança?</div>
+          <div class="side-chip" onclick="useChip(this)">Como calcular km/dia a partir dos meus registos?</div>
+        </div>
+      </div>
+      <div class="side-divider"></div>
+      <div>
+        <div class="side-subtitle">Os meus veículos</div><br>
+        <div class="side-chip-row">
+          {% for v in current_user.vehicles %}
+            {% if v.ativo %}
+              <div class="side-chip" onclick="useChip(this)">
+                {{ v.marca }} {{ v.modelo }} ({{ "{:,.0f}".format(v.get_odometer_current() or 0).replace(",", " ") }} km)
+              </div>
+            {% endif %}
+          {% else %}
+            <span class="side-desc">Sem veículos registados.</span>
+          {% endfor %}
+        </div>
+      </div>
+      <div class="side-divider"></div>
+      <div>
+        <div class="side-subtitle">Boas práticas</div><br>
+        <div class="side-example">
+          • Evita colocar dados pessoais.<br>
+          • Indica quilometragem, veículo e tipo de manutenção.<br>
+          • Confirma sempre com o manual ou oficina antes de decisões críticas.
+        </div>
+      </div>
+    </aside>
+
+    <!-- Coluna direita / chat -->
+    <div class="chat-right-col">
+
+      <!-- Header da página -->
+      <div class="chat-page-header">
+        <div>
+          <h1>Chat de apoio com IA</h1>
+          <div class="greeting">Coloca dúvidas sobre manutenção e planeamento dos teus veículos.</div>
+          <div class="header-pill">Versão beta – respostas informativas, não substituem o manual do fabricante.</div>
+        </div>
+      </div>
+
+      <!-- Janela de chat -->
+      <section class="chat-card">
+        <div class="chat-header">
+          <div class="chat-title">Conversa atual</div>
+          <div style="display:flex;align-items:center;gap:12px">
+            <button onclick="clearChat()" class="btn-clear-chat">🗑 Nova conversa</button>
+            <div class="chat-status">
+              <span class="chat-status-dot"></span>
+              <span id="chat-status-label">Disponível</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="chat-body" id="chat-body">
+          <div class="msg-row bot">
+            <div class="msg-avatar bot">IA</div>
+            <div>
+              <div class="msg-bubble bot">Olá, sou o assistente VehicleMaint. Conheço os teus veículos e planos de manutenção. Posso ajudar-te a decidir quando fazer a próxima manutenção ou sugerir boas práticas.</div>
+              <div class="msg-meta">Agora mesmo</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="quick-suggestions" id="quick-suggestions">
+          <button class="quick-btn" onclick="useChip(this)">Explica como o VehicleMaint calcula a próxima manutenção.</button>
+          <button class="quick-btn" onclick="useChip(this)">Que dados devo registar depois de uma revisão?</button>
+        </div>
+
+        <div class="chat-input-bar">
+          <div class="chat-input-wrap">
+            <input class="chat-input" id="chat-input" type="text"
+              placeholder="Escreve a tua pergunta sobre manutenção..."
+              onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendMessage()}">
+          </div>
+          <button class="chat-send" id="chat-send-btn" onclick="sendMessage()">&#9654;</button>
+        </div>
+        <div class="chat-note">As respostas são geradas por IA e têm caráter informativo. Confirma sempre com o manual e uma oficina de confiança.</div>
+      </section>
+
+    </div><!-- fim .chat-right-col -->
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+
+<!-- Lógica do chat: formatação das mensagens, envio AJAX e gestão do histórico -->
+<script>
+  // ── marked.js config ──
+  marked.use({
+    breaks: true,
+    gfm: true,
+    hooks: {
+      postprocess(html) { return html; }
+    }
+  });
+
+  // Renderer para links abrirem em novo separador
+  const renderer = new marked.Renderer();
+  const originalLink = renderer.link.bind(renderer);
+  renderer.link = function(token) {
+    // Compatível com marked v5+ (token é objeto) e v4 (href, title, text)
+    const href  = typeof token === 'object' ? (token.href  ?? '') : token;
+    const text  = typeof token === 'object' ? (token.text  ?? '') : arguments[2];
+    const title = typeof token === 'object' ? (token.title ?? '') : arguments[1];
+    const t = title ? ` title="${title}"` : '';
+    return `<a href="${href}"${t} target="_blank" rel="noopener noreferrer">${text}</a>`;
+  };
+
+  marked.use({ renderer });
+
+  const chatBody   = document.getElementById('chat-body');
+  const chatInput  = document.getElementById('chat-input');
+  const sendBtn    = document.getElementById('chat-send-btn');
+  const statusLabel= document.getElementById('chat-status-label');
+  const quickSugg  = document.getElementById('quick-suggestions');
+  const USER_INITIAL = '{{ current_user.nome[0].upper() if current_user else "U" }}';
+
+  /* ── Toggle side-card (mobile) ── */
+  function toggleSideCard() {
+    const card = document.getElementById('side-card');
+    const btn  = document.getElementById('side-toggle-btn');
+    card.classList.toggle('open');
+    btn.textContent = card.classList.contains('open')
+      ? '▲ Fechar sugestões'
+      : '▼ Sugestões & veículos';
+  }
+
+  /* ── Helpers ── */
+  function now() {
+    return new Date().toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
+  }
+
+  // Adiciona uma mensagem ao chat com formatação Markdown.
+  function appendMsg(role, text) {
+    const isUser = role === 'user';
+    const row    = document.createElement('div');
+    row.className = 'msg-row ' + role;
+
+    const avatarEl = document.createElement('div');
+    avatarEl.className = 'msg-avatar ' + role;
+    avatarEl.textContent = isUser ? USER_INITIAL : 'IA';
+
+    const inner  = document.createElement('div');
+    const bubble = document.createElement('div');
+    bubble.className = 'msg-bubble ' + role;
+    bubble.style.whiteSpace = 'pre-wrap';
+    bubble.innerHTML = marked.parse(text);
+
+    const meta = document.createElement('div');
+    meta.className = 'msg-meta';
+    meta.textContent = isUser ? now() + ' • Tu' : now();
+
+    inner.appendChild(bubble);
+    inner.appendChild(meta);
+
+    if (isUser) { row.appendChild(inner); row.appendChild(avatarEl); }
+    else        { row.appendChild(avatarEl); row.appendChild(inner); }
+
+    chatBody.appendChild(row);
+    chatBody.scrollTop = chatBody.scrollHeight;
+  }
+
+  // Mostra o indicador de que a IA está a escrever.
+  function appendTyping() {
+    const row = document.createElement('div');
+    row.className = 'msg-row bot';
+    row.id = 'typing-indicator';
+    const avatar = document.createElement('div');
+    avatar.className = 'msg-avatar bot';
+    avatar.textContent = 'IA';
+    const inner  = document.createElement('div');
+    const bubble = document.createElement('div');
+    bubble.className = 'msg-bubble bot typing';
+    bubble.innerHTML = '<span></span><span></span><span></span>';
+    inner.appendChild(bubble);
+    row.appendChild(avatar);
+    row.appendChild(inner);
+    chatBody.appendChild(row);
+    chatBody.scrollTop = chatBody.scrollHeight;
+  }
+
+  function removeTyping() {
+    const el = document.getElementById('typing-indicator');
+    if (el) el.remove();
+  }
+
+  function setLoading(loading) {
+    sendBtn.disabled   = loading;
+    chatInput.disabled = loading;
+    sendBtn.style.opacity = loading ? '.5' : '1';
+    statusLabel.textContent = loading ? 'A responder...' : 'Disponível';
+  }
+
+  function useChip(el) {
+    chatInput.value = el.textContent.trim();
+    chatInput.focus();
+    /* Fecha side-card no mobile ao usar chip */
+    const card = document.getElementById('side-card');
+    const btn  = document.getElementById('side-toggle-btn');
+    if (card && card.classList.contains('open')) {
+      card.classList.remove('open');
+      btn.textContent = '▼ Sugestões & veículos';
+    }
+    sendMessage();
+  }
+
+  /* ── Enviar mensagem ── */
+  async function sendMessage() {
+    const text = chatInput.value.trim();
+    if (!text) return;
+    if (quickSugg) quickSugg.style.display = 'none';
+    appendMsg('user', text);
+    chatInput.value = '';
+    setLoading(true);
+    appendTyping();
+    try {
+      const res  = await fetch('{{ url_for("chat.send") }}', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: text })
+      });
+      removeTyping();
+      const data = await res.json();
+      if (!res.ok) { appendMsg('bot', data.reply || 'Ocorreu um erro. Tenta novamente.'); return; }
+      appendMsg('bot', data.reply);
+    } catch(err) {
+      removeTyping();
+      appendMsg('bot', 'Ocorreu um erro ao contactar a IA. Tenta novamente.');
+    } finally {
+      setLoading(false);
+      chatInput.focus();
+    }
+  }
+
+  /* ── Repor histórico ── */
+  const history = {{ chat_history | tojson }};
+  if (history && history.length > 0) {
+    if (quickSugg) quickSugg.style.display = 'none';
+    history.forEach(msg => {
+      const role = msg.role === 'assistant' ? 'bot' : 'user';
+      appendMsg(role, msg.content);
+    });
+  }
+
+  /* ── Limpar chat ── */
+  async function clearChat() {
+    await fetch('{{ url_for("chat.clear") }}', { method: 'POST' });
+    chatBody.innerHTML = `
+      <div class="msg-row bot">
+        <div class="msg-avatar bot">IA</div>
+        <div>
+          <div class="msg-bubble bot">Olá! Conversa reiniciada. Como posso ajudar?</div>
+          <div class="msg-meta">Agora mesmo</div>
+        </div>
+      </div>`;
+    if (quickSugg) quickSugg.style.display = 'flex';
+  }
+</script>
+{% endblock %}

@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% block title %}Painel Admin — VehicleMaint{% endblock %}
+
+{% block content %}
+<div class="admin-page">
+
+  <!-- Header -->
+  <div class="admin-header">
+    <div>
+      <h1>⚙️ Painel de Administrador</h1>
+      <p>Gestão de utilizadore e atividade do sistema</p>
+    </div>
+  </div>
+
+  <!-- KPIs -->
+  <div class="admin-stats">
+    <div class="admin-stat blue">
+      <div class="admin-stat-icon">👤</div>
+      <div class="admin-stat-num">{{ total_users }}</div>
+      <div class="admin-stat-label">Utilizadores</div>
+    </div>
+    <div class="admin-stat purple">
+      <div class="admin-stat-icon">🚗</div>
+      <div class="admin-stat-num">{{ total_vehicles }}</div>
+      <div class="admin-stat-label">Veículos</div>
+    </div>
+    <div class="admin-stat green">
+      <div class="admin-stat-icon">✅</div>
+      <div class="admin-stat-num">{{ total_active }}</div>
+      <div class="admin-stat-label">Contas Ativas</div>
+    </div>
+    <div class="admin-stat orange">
+      <div class="admin-stat-icon">⛔</div>
+      <div class="admin-stat-num">{{ total_inactive }}</div>
+      <div class="admin-stat-label">Contas Inativas</div>
+    </div>
+  </div>
+
+  <!-- Tabela de utilizadores -->
+  <div class="admin-section">
+    <div class="admin-section-header">
+      <span class="admin-section-title">👥 Utilizadores</span>
+    </div>
+    <div class="data-table-wrap">
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>ID</th><th>Nome</th><th>Email</th>
+              <th>Role</th><th>Registado</th><th>Estado</th><th>Ações</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for u in users %}
+            <tr>
+              <td class="td-mono">#{{ u.id }}</td>
+              <td><strong>{{ u.nome }}</strong></td>
+              <td class="td-muted">{{ u.email }}</td>
+              <td>
+                {% if u.role == 'admin' %}
+                  <span class="badge badge-admin">Admin</span>
+                {% else %}
+                  <span class="badge badge-neutral">Utilizador</span>
+                {% endif %}
+              </td>
+              <td class="td-muted">{{ u.criado_em.strftime('%d/%m/%Y') }}</td>
+              <td>
+                {% if u.ativo %}
+                  <span class="badge badge-ok">Ativa</span>
+                {% else %}
+                  <span class="badge badge-expired">Inativa</span>
+                {% endif %}
+              </td>
+              <td>
+                {% if u.id != current_user.id %}
+                <div class="table-actions">
+                  <form method="POST" action="{{ url_for('admin.toggle_user', user_id=u.id) }}" style="margin:0">
+                    <button type="submit" class="btn-table-toggle {{ 'danger' if u.ativo else 'success' }}">
+                      {{ '⏸ Desativar' if u.ativo else '▶ Ativar' }}
+                    </button>
+                  </form>
+                  <form method="POST" action="{{ url_for('admin.promote_user', user_id=u.id) }}" style="margin:0">
+                    <button type="submit" class="btn-table-edit">
+                      {{ '↓ User' if u.role == 'admin' else '↑ Admin' }}
+                    </button>
+                  </form>
+                </div>
+                {% else %}
+                <span class="admin-you-tag">👤 Tu</span>
+                {% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Logs de atividade -->
+  <div class="admin-section">
+    <div class="admin-section-header">
+      <span class="admin-section-title">📋 Logs de Atividade</span>
+    </div>
+    <div class="data-table-wrap">
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead>
+            <tr><th>Data</th><th>Admin</th><th>Ação</th></tr>
+          </thead>
+          <tbody>
+            {% for log in logs %}
+            <tr>
+              <td class="td-mono">{{ log.criado_em.strftime('%d/%m/%Y %H:%M') }}</td>
+              <td>
+                {% if log.admin and log.admin.nome %}
+                  <strong>{{ log.admin.nome }}</strong>
+                {% else %}
+                  <span style="color:#9ca3af; font-size:.92em;">(Conta Apagada)</span>
+                {% endif %}
+              </td>
+              <td class="td-muted">{{ log.acao }}</td>
+            </tr>
+            {% else %}
+            <tr>
+              <td colspan="3" class="table-empty">Sem atividade registada.</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+</div>
+{% endblock %}

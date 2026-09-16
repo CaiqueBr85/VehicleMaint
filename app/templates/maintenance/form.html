@@ -1,0 +1,351 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Editar Plano de Manutenção' if plan else 'Adicionar Plano de Manutenção' }} – VehicleMaint{% endblock %}
+
+{% block content %}
+<div class="maintenance-page">
+  <div class="maintenance-container">
+
+    <div class="breadcrumb">
+      <a href="{{ url_for('vehicles.list') }}">Veículos</a>
+      <span>›</span>
+      <a href="{{ url_for('vehicles.detail', vehicle_id=vehicle.id) }}">{{ vehicle.marca }} {{ vehicle.modelo }}</a>
+      <span>›</span>
+      <span class="cur">{{ 'Editar Plano de Manutenção' if plan else 'Adicionar Plano de Manutenção' }}</span>
+    </div>
+
+    <div class="page-header">
+      <h1>{{ 'Editar Plano de Manutenção' if plan else 'Adicionar Plano de Manutenção' }}</h1>
+      <p class="page-desc">Configure os intervalos, alertas e estado inicial da manutenção.</p>
+    </div>
+
+    {% if error %}
+      <div data-flash class="alert-box error">⚠️ {{ error }}</div>
+    {% endif %}
+
+    <div class="vehicle-banner">
+      <div class="vehicle-banner-icon">
+        {% if vehicle.tipo == "moto" %}🏍️
+        {% elif vehicle.tipo == "carro" %}🚗
+        {% elif vehicle.tipo == "camiao" %}🚛
+        {% elif vehicle.tipo == "furgao" %}🚐
+        {% else %}🚘
+        {% endif %}
+      </div>
+      <div class="vehicle-banner-info">
+        <h3>{{ vehicle.marca }} {{ vehicle.modelo }}</h3>
+        <div class="vehicle-banner-plate">
+          {{ vehicle.matricula if vehicle.matricula else 'Sem matrícula' }} •
+          {{ "{:,.0f}".format(vehicle.get_odometer_current()).replace(",", " ") }} km
+        </div>
+      </div>
+    </div>
+
+    <form class="form-card" method="POST">
+
+      {# ── Informações do Plano ── #}
+      <div class="form-section">
+        <div class="section-title"><span class="section-icon">🔧</span>INFORMAÇÕES DO PLANO</div>
+        <div class="form-grid">
+          <div class="form-group full">
+            <label for="f-nome">Nome da Manutenção <span class="required">*</span></label>
+            <input type="text" id="f-nome" name="nome"
+                   placeholder="Ex: Troca de óleo"
+                   value="{{ request.form.get('nome', plan.nome if plan else '') }}"
+                   required>
+            <div class="input-hint">Descreve o tipo de manutenção a acompanhar.</div>
+          </div>
+        </div>
+      </div>
+
+      {# ── Intervalo ── #}
+      <div class="form-section">
+        <div class="section-title"><span class="section-icon">📏</span>INTERVALO DE MANUTENÇÃO</div>
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="f-intervalo-km">Intervalo (km)</label>
+            <input type="number" id="f-intervalo-km" name="intervalo_km"
+                   min="0" step="1" placeholder="Ex: 6000"
+                   value="{{ request.form.get('intervalo_km', plan.intervalo_km if plan and plan.intervalo_km is not none else '') }}">
+            <div class="input-hint">Quilómetros entre manutenções.</div>
+          </div>
+          <div class="form-group">
+            <label for="f-intervalo-meses">Intervalo (meses)</label>
+            <input type="number" id="f-intervalo-meses" name="intervalo_meses"
+                   min="0" step="1" placeholder="Ex: 12"
+                   value="{{ request.form.get('intervalo_meses', plan.intervalo_meses if plan and plan.intervalo_meses is not none else '') }}">
+            <div class="input-hint">Meses entre manutenções.</div>
+          </div>
+        </div>
+        <div class="info-box">
+          <div class="info-box-title">ℹ️ Regra "Whichever Comes First"</div>
+          <div class="info-box-text">
+            Se definires km e meses, o plano vence quando o primeiro limite for atingido.
+          </div>
+        </div>
+      </div>
+
+      {# ── Alertas ── #}
+      <div class="form-section">
+        <div class="section-title"><span class="section-icon">⚠️</span>CONFIGURAÇÕES DE ALERTA</div>
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="f-alerta-km">Margem de Alerta (km)</label>
+            <input type="number" id="f-alerta-km" name="margem_alerta_km"
+                   min="0" step="1" placeholder="Ex: 500"
+                   value="{{ request.form.get('margem_alerta_km', plan.margem_alerta_km if plan and plan.margem_alerta_km is not none else '') }}">
+            <div class="input-hint">Alertar X km antes do vencimento.</div>
+          </div>
+          <div class="form-group">
+            <label for="f-alerta-dias">Margem de Alerta (dias)</label>
+            <input type="number" id="f-alerta-dias" name="margem_alerta_dias"
+                   min="0" step="1" placeholder="Ex: 14"
+                   value="{{ request.form.get('margem_alerta_dias', plan.margem_alerta_dias if plan else '') }}">
+            <div class="input-hint">Alertar X dias antes do vencimento.</div>
+          </div>
+        </div>
+      </div>
+
+      {# ── Estado Inicial (só em modo add) ── #}
+      {% if not plan %}
+      <div class="form-section">
+        <div class="section-title"><span class="section-icon">🏁</span>ESTADO INICIAL</div>
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="f-ultimo-data">Data da Última Manutenção</label>
+            <input type="date" id="f-ultimo-data" name="ultimo_data"
+                  max="{{ hoje }}"
+                  value="{{ request.form.get('ultimo_data', '') }}">
+            <div class="input-hint">Data em que a manutenção foi feita pela última vez.</div>
+          </div>
+          <div class="form-group">
+            <label for="f-ultimo-km">Última Manutenção (km)</label>
+            <input type="number" id="f-ultimo-km" name="ultimo_km"
+                  min="1" step="1" placeholder="Ex: 10000" max="{{ odometro }}"
+                  value="{{ request.form.get('ultimo_km', '') }}">
+            <div id="km-hint" class="input-hint"></div>
+          </div>
+        </div>
+      </div>
+      {% endif %}
+
+      {# ── Preview ── #}
+      <div class="preview-card">
+        <div class="preview-title">RESUMO DO PLANO</div>
+        <div class="preview-content">
+          <div class="preview-row">
+            <span class="preview-label">Tipo de Manutenção</span>
+            <span class="preview-value" id="prev-nome">—</span>
+          </div>
+          <div class="preview-row">
+            <span class="preview-label">Intervalo</span>
+            <span class="preview-value" id="prev-intervalo">—</span>
+          </div>
+          <div class="preview-row">
+            <span class="preview-label">Margem de Alerta</span>
+            <span class="preview-value" id="prev-alerta">—</span>
+          </div>
+          <div class="preview-row">
+            <span class="preview-label">Próxima Manutenção</span>
+            <span class="preview-value preview-next" id="prev-proxima">—</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="form-actions">
+        <a href="{{ url_for('vehicles.detail', vehicle_id=vehicle.id) }}" class="btn btn-secondary">Cancelar</a>
+        <button type="submit" class="btn btn-primary">
+          {{ 'Guardar Alterações' if plan else 'Guardar Plano' }}
+        </button>
+      </div>
+
+    </form>
+  </div>
+</div>
+
+{# Dados do plano para o JS — lidos via data-* para evitar problemas de ordem entre blocos Jinja #}
+<div id="plan-data"
+     data-is-edit="{{ 'true' if plan else 'false' }}"
+     data-ultimo-km="{{ plan.ultimo_km | int if plan and plan.ultimo_km is not none else '' }}"
+     data-ultimo-data="{{ plan.ultimo_data.isoformat() if plan and plan.ultimo_data else '' }}"
+     data-vehicle-id="{{ vehicle.id }}"
+     data-odometro="{{ odometro or 0 }}"
+     style="display:none"></div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// ── Leitura dos dados via data-* (seguro contra problemas de ordem Jinja/JS) ──
+const _pd        = document.getElementById('plan-data').dataset;
+const isEdit     = _pd.isEdit === 'true';
+const planUltimoKm   = _pd.ultimoKm   || '';
+const planUltimoData = _pd.ultimoData || '';
+const vehicleId      = Number(_pd.vehicleId);
+const odometroMax    = Number(_pd.odometro);
+
+const fNome           = document.getElementById('f-nome');
+const fIntervaloKm    = document.getElementById('f-intervalo-km');
+const fIntervaloMeses = document.getElementById('f-intervalo-meses');
+const fAlertaKm       = document.getElementById('f-alerta-km');
+const fAlertaDias     = document.getElementById('f-alerta-dias');
+const fUltimoKm       = document.getElementById('f-ultimo-km');   // null em modo edit
+const fUltimoData     = document.getElementById('f-ultimo-data'); // null em modo edit
+const kmHint          = document.getElementById('km-hint');       // null em modo edit
+
+const prevNome      = document.getElementById('prev-nome');
+const prevIntervalo = document.getElementById('prev-intervalo');
+const prevAlerta    = document.getElementById('prev-alerta');
+const prevProxima   = document.getElementById('prev-proxima');
+
+// ── Limites de km via AJAX (só em modo add) ──────────────────────────
+function atualizarLimitesKm() {
+  if (!fUltimoData || !kmHint) return; // modo edit — não faz nada
+
+  const data = fUltimoData.value;
+
+  if (!data) {
+    kmHint.textContent = `Máximo: ${odometroMax.toLocaleString('pt-PT')} km`;
+    if (fUltimoKm) {
+      fUltimoKm.removeAttribute('min');
+      fUltimoKm.max = odometroMax;
+    }
+    return;
+  }
+
+  fetch(`/vehicles/${vehicleId}/maintenance/limits?data=${data}`)
+    .then(r => r.json())
+    .then(d => {
+      if (d.erro) { kmHint.textContent = ''; return; }
+      if (fUltimoKm) {
+        fUltimoKm.min = (d.km_min && d.km_min > 1) ? d.km_min : 1;
+        if (d.km_max !== null && d.km_max !== undefined) {
+            fUltimoKm.max = d.km_max;
+        } else {
+            fUltimoKm.removeAttribute('max');
+        }
+      }
+      let texto = '';
+      const temMin = d.km_min && d.km_min > 1;
+      const temMax = d.km_max !== null && d.km_max !== undefined;
+
+      if (temMin && temMax) {
+        texto = `Entre ${Number(d.km_min).toLocaleString('pt-PT')} km e ${Number(d.km_max).toLocaleString('pt-PT')} km`;
+      } else if (temMin) {
+        texto = `Mínimo: ${Number(d.km_min).toLocaleString('pt-PT')} km`;
+      } else if (temMax) {
+        texto = `Máximo: ${Number(d.km_max).toLocaleString('pt-PT')} km`;
+      } else {
+        texto = '';
+      }
+      kmHint.textContent = texto;
+    })
+    .catch(() => {
+      kmHint.textContent = `Máximo: ${odometroMax.toLocaleString('pt-PT')} km`;
+    });
+}
+
+if (fUltimoData) {
+  fUltimoData.addEventListener('change', atualizarLimitesKm);
+}
+
+// ── Preview ──────────────────────────────────────────────────────────
+function formatKm(v) {
+  if (v === '' || v == null) return null;
+  return Number(v).toLocaleString('pt-PT') + ' km';
+}
+
+function formatDatePt(iso) {
+  if (!iso) return null;
+  const d = new Date(iso + 'T00:00:00');
+  return isNaN(d) ? null : d.toLocaleDateString('pt-PT');
+}
+
+function addMonthsToDate(iso, months) {
+  if (!iso || !months) return null;
+  const d = new Date(iso + 'T00:00:00');
+  if (isNaN(d)) return null;
+  d.setMonth(d.getMonth() + Number(months));
+  return d.toISOString().split('T')[0];
+}
+
+function updatePreview() {
+  const nome           = fNome ? fNome.value.trim() : '';
+  const intervaloKm    = fIntervaloKm ? fIntervaloKm.value.trim() : '';
+  const intervaloMeses = fIntervaloMeses ? fIntervaloMeses.value.trim() : '';
+  const alertaKm       = fAlertaKm ? fAlertaKm.value.trim() : '';
+  const alertaDias     = fAlertaDias ? fAlertaDias.value.trim() : '';
+
+  // edit → usa valores do plano; add → usa campos do form
+  const ultimoKm   = isEdit ? planUltimoKm   : (fUltimoKm   ? fUltimoKm.value.trim()  : '');
+  const ultimoData = isEdit ? planUltimoData : (fUltimoData ? fUltimoData.value        : '');
+
+  prevNome.textContent = nome || '—';
+
+  const intervalos = [];
+  if (intervaloKm) intervalos.push(formatKm(intervaloKm));
+  if (intervaloMeses) intervalos.push(intervaloMeses + ' meses');
+  prevIntervalo.textContent = intervalos.length ? intervalos.join(' ou ') : '—';
+
+  const alertas = [];
+  if (alertaKm) alertas.push(formatKm(alertaKm));
+  if (alertaDias) alertas.push(alertaDias + ' dias antes');
+  prevAlerta.textContent = alertas.length ? alertas.join(' ou ') : '—';
+
+  const proximas = [];
+  if (intervaloKm && ultimoKm)
+    proximas.push(formatKm(Number(ultimoKm) + Number(intervaloKm)));
+  if (intervaloMeses && ultimoData) {
+    const nextDate = addMonthsToDate(ultimoData, intervaloMeses);
+    if (nextDate) proximas.push(formatDatePt(nextDate));
+  }
+  prevProxima.textContent = proximas.length ? proximas.join(' ou ') : '—';
+}
+
+[fNome, fIntervaloKm, fIntervaloMeses, fAlertaKm, fAlertaDias, fUltimoKm, fUltimoData]
+  .forEach(el => {
+    if (el) {
+      el.addEventListener('input', updatePreview);
+      el.addEventListener('change', updatePreview);
+    }
+  });
+
+document.addEventListener('DOMContentLoaded', () => {
+  updatePreview();
+  atualizarLimitesKm();
+});
+
+// ── Anti-spam — bloquear botões de submit após clique ──
+document.addEventListener('DOMContentLoaded', function () {
+
+  // Todos os formulários da página
+  document.querySelectorAll('form').forEach(function (form) {
+    form.addEventListener('submit', function (e) {
+      if (!form.checkValidity()) return;
+      const btn = form.querySelector('button[type="submit"]');
+      if (btn) {
+        btn.disabled = true;
+        btn.style.opacity = '0.6';
+        btn.style.cursor  = 'not-allowed';
+
+        btn.dataset.originalText = btn.innerHTML;
+        btn.innerHTML = '⏳ A guardar...';
+
+        setTimeout(() => {
+          btn.disabled  = false;
+          btn.style.opacity = '';
+          btn.style.cursor  = '';
+          btn.innerHTML = btn.dataset.originalText;
+        }, 8000);
+      }
+    });
+  });
+
+});
+
+setTimeout(() => {
+  document.querySelectorAll('[data-flash]').forEach(el => {
+    el.style.opacity = '0';
+    setTimeout(() => el.style.display = 'none', 500);
+  });
+}, 3000);
+</script>
+{% endblock %}

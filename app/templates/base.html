@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>{% block title %}VehicleMaint{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/main.css') }}">
+  <!-- PWA -->
+  <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
+  <meta name="theme-color" content="#00e5a0">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="VehicleMaint">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/icon-192.png') }}">
+  <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='icons/icon-32.png') }}">
+  <link rel="icon" type="image/png" sizes="16x16" href="{{ url_for('static', filename='icons/icon-16.png') }}">
+  <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='icons/icon-180.png') }}">
+  <link rel="shortcut icon" href="{{ url_for('static', filename='favicon.ico') }}">
+  {% block styles %}{% endblock %}
+  {% block head %}{% endblock %}
+</head>
+<body>
+<nav>
+    <a href="{{ url_for('auth.index') }}" class="brand">
+      <img src="{{ url_for('static', filename='icons/icon-32.png') }}"
+          alt="VehicleMaint"
+          width="28" height="28"
+          style="border-radius: 6px;">
+      VehicleMaint
+    </a>
+
+  <div class="nav-links">
+    <a href="{{ url_for('dashboard.index') }}" {% if request.endpoint == 'dashboard.index' %}class="active"{% endif %}>Dashboard</a>
+    <a href="{{ url_for('vehicles.list') }}" {% if request.endpoint and ('vehicles' in request.endpoint or 'transfers' in request.endpoint) %}class="active"{% endif %}>Veículos</a>
+    <a href="{{ url_for('chat.index') }}" {% if request.endpoint == 'chat.index' %}class="active"{% endif %}>Chat IA</a>
+  </div>
+
+  <div class="nav-right">
+    <div class="avatar">{{ current_user.nome[0].upper() if current_user else 'U' }}</div>
+    <span class="nav-name">{{ current_user.nome if current_user else '' }} ▾</span>
+    <div class="dropdown">
+      <a href="{{ url_for('profile.index') }}" class="dropdown-item {% if request.endpoint == 'profile.index' %}active{% endif %}">⚙️ Editar Perfil</a>
+      {% if current_user.role == 'admin' %}
+        <a href="{{ url_for('admin.index') }}" class="dropdown-item">🛡️ Painel Admin</a>
+      {% endif %}
+      <a href="{{ url_for('auth.logout') }}" class="dropdown-item">🚪 Terminar Sessão</a>
+    </div>
+    <button class="nav-hamburger" aria-label="Menu">
+      <span></span><span></span><span></span>
+    </button>
+  </div>
+</nav>
+
+{# ── Flash messages globais ── #}
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+    <div class="flash-container">
+      {% for category, message in messages %}
+        {% set icons = {'success': '✅', 'danger': '❌', 'error': '❌', 'warning': '⚠️', 'info': 'ℹ️'} %}
+        <div class="alert alert-{{ category }}">
+          {{ icons.get(category, 'ℹ️') }} {{ message }}
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+{% endwith %}
+
+{% block content %}{% endblock %}
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<script>
+  const navRight  = document.querySelector('.nav-right');
+  const dropdown  = document.querySelector('.dropdown');
+  const hamburger = document.querySelector('.nav-hamburger');
+  const navLinks  = document.querySelector('.nav-links');
+  const avatarBtn = document.querySelector('.avatar');
+  const navName   = document.querySelector('.nav-name');
+
+  // Dropdown — abre apenas ao clicar no avatar ou no nome, não em toda a nav-right
+  function toggleDropdown(e) {
+    e.stopPropagation();
+    if (!dropdown) return;
+    dropdown.style.display = dropdown.style.display === 'block' ? 'none' : 'block';
+  }
+  if (avatarBtn) avatarBtn.addEventListener('click', toggleDropdown);
+  if (navName)   navName.addEventListener('click', toggleDropdown);
+
+  // Hamburger menu
+  if (hamburger && navLinks) {
+    hamburger.addEventListener('click', function(e) {
+      e.stopPropagation();
+      hamburger.classList.toggle('open');
+      navLinks.classList.toggle('open');
+      if (dropdown) dropdown.style.display = 'none';
+    });
+  }
+
+  // Fechar tudo ao clicar fora
+  document.addEventListener('click', function() {
+    if (dropdown) dropdown.style.display = 'none';
+    if (hamburger) hamburger.classList.remove('open');
+    if (navLinks)  navLinks.classList.remove('open');
+  });
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/static/sw.js')
+      .then(() => console.log('SW registado'))
+      .catch(e => console.error('SW erro:', e));
+  }
+
+  // Auto-dismiss flash messages
+  document.addEventListener('DOMContentLoaded', function () {
+    const alerts = document.querySelectorAll('.alert');
+
+    alerts.forEach(function (alert) {
+      // Adiciona botão fechar
+      const btn = document.createElement('button');
+      btn.className = 'alert-close';
+      btn.innerHTML = '✕';
+      btn.addEventListener('click', () => dismiss(alert));
+      alert.appendChild(btn);
+
+      // Auto-dismiss após 4s
+      const timer = setTimeout(() => dismiss(alert), 5000);
+
+      function dismiss(el) {
+        clearTimeout(timer);
+        el.style.transition = 'opacity 0.5s ease, transform 0.5s ease, max-height 0.4s ease 0.2s, margin 0.4s ease 0.2s, padding 0.4s ease 0.2s';
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(-8px)';
+        el.style.maxHeight = '0';
+        el.style.margin = '0';
+        el.style.padding = '0';
+        el.style.overflow = 'hidden';
+        setTimeout(() => el.remove(), 600);
+      }
+    });
+  });
+  setInterval(() => {
+    // Não recarrega se houver modal aberto
+    const modalAberto = document.querySelector('.modal-overlay.active');
+    if (modalAberto) return;
+
+    // Não recarrega se houver algum input/textarea preenchido
+    const campoPreenchido = [...document.querySelectorAll('input, textarea, select')]
+      .some(el => el.value.trim() !== '' && el.type !== 'hidden');
+    if (campoPreenchido) return;
+
+    window.location.reload();
+  }, 60000); // a cada 60 segundos
+</script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

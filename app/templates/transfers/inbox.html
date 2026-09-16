@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+{% block title %}Pedidos Recebidos{% endblock %}
+
+{% block content %}
+<div class="admin-page">
+
+  <div class="admin-header">
+    <div>
+      <div class="breadcrumb">
+      <a href="{{ url_for('vehicles.list') }}">Veículos</a>
+      <span>›</span>
+      <span class="cur">Transferência Recebidas</span>
+    </div>
+      <h1>📥 Transferências Recebidas</h1>
+      <p>Veículos que outros utilizadores querem transferir para ti</p>
+    </div>
+    <a href="{{ url_for('transfers.outbox') }}" class="btn btn-secondary">
+      📤 Ver Enviados
+    </a>
+  </div>
+
+  <!-- Pendentes -->
+  <div class="admin-section">
+    <div class="admin-section-header">
+      <span class="admin-section-title">⏳ Pendentes</span>
+      <span class="admin-section-count">{{ pendentes|length }}</span>
+    </div>
+
+    {% if pendentes %}
+    <div class="transfer-list">
+      {% for tr in pendentes %}
+      <div class="transfer-item">
+        <div class="transfer-item-icon">🚗</div>
+        <div class="transfer-item-info">
+          <div class="transfer-item-name">
+            {{ tr.vehicle.marca }} {{ tr.vehicle.modelo }}
+            <span class="td-mono">{{ tr.vehicle.matricula }}</span>
+          </div>
+          <div class="transfer-item-meta">
+            De <strong>{{ tr.remetente.nome if tr.remetente else '(conta eliminada)' }}</strong>
+           
+            · {{ tr.criado_em.strftime('%d/%m/%Y %H:%M') }}
+          </div>
+          {% if tr.mensagem %}
+          <div class="transfer-item-msg">"{{ tr.mensagem }}"</div>
+          {% endif %}
+        </div>
+        <div class="transfer-item-actions">
+          <form method="POST" action="{{ url_for('transfers.aceitar', tr_id=tr.id) }}">
+            <button type="submit" class="btn btn-primary" style="padding:8px 16px;font-size:.82rem;">
+              ✅ Aceitar
+            </button>
+          </form>
+          <form method="POST" action="{{ url_for('transfers.rejeitar', tr_id=tr.id) }}">
+            <button type="submit" class="btn btn-danger" style="padding:8px 16px;font-size:.82rem;">
+              ❌ Rejeitar
+            </button>
+          </form>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+
+    {% else %}
+    <div class="data-table-wrap">
+      <div class="table-empty">Nenhum pedido pendente.</div>
+    </div>
+    {% endif %}
+  </div>
+
+  <!-- Histórico -->
+  {% if historico %}
+  <div class="admin-section">
+    <div class="admin-section-header">
+      <span class="admin-section-title">📋 Histórico</span>
+    </div>
+    <div class="data-table-wrap">
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Veículo</th>
+              <th>De</th>
+              <th>Data resposta</th>
+              <th>Nota</th>
+              <th>Estado</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for tr in historico %}
+            <tr>
+              <td>
+                <strong>{{ tr.vehicle.marca }} {{ tr.vehicle.modelo }}</strong>
+                <span class="td-mono">{{ tr.vehicle.matricula }}</span>
+              </td>
+              <td class="td-muted">
+                {% if tr.remetente %}
+                  {{ tr.remetente.nome }}
+                {% else %}
+                  <span style="color:#5a6478;font-style:italic;">(conta eliminada)</span>
+                {% endif %}
+              </td>
+              <td class="td-muted">
+                {{ tr.respondido_em.strftime('%d/%m/%Y %H:%M') if tr.respondido_em else '—' }}
+              </td>
+              <td class="td-muted">{{ tr.mensagem or '—' }}</td>
+              <td>
+                {% if tr.estado.value == 'aceite' %}
+                  <span class="badge badge-ok">Aceite</span>
+                {% else %}
+                  <span class="badge badge-expired">Rejeitado</span>
+                {% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+</div>
+{% endblock %}

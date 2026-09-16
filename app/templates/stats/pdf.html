@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+    <meta charset="UTF-8">
+    <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+        font-family: Arial, sans-serif;
+        font-size: 13px;      
+        color: #0f172a;        
+        background: #fff;
+        line-height: 1.6;
+    }
+
+    /* HEADER */
+    .pdf-header {
+        border-bottom: 4px solid #00a870;
+        padding-bottom: 12px;
+        margin-bottom: 20px;
+    }
+    .pdf-brand {
+        font-size: 14px;
+        font-weight: bold;
+        color: #00a870;
+        margin-bottom: 4px;
+    }
+    .pdf-title {
+        font-size: 22px;
+        font-weight: bold;
+        color: #0f172a;
+        margin-top: 2px;
+    }
+    .pdf-sub {
+        font-size: 12px;
+        color: #334155;         
+        margin-top: 4px;
+    }
+    .pdf-date {
+        font-size: 11px;
+        color: #64748b;
+        margin-top: 4px;
+    }
+
+    /* SECÇÃO */
+    .section-title {
+        font-size: 11px;        
+        font-weight: bold;
+        text-transform: uppercase;
+        letter-spacing: 1px;
+        color: #fff;
+        background: #334155;   
+        padding: 7px 10px;
+        margin-bottom: 0;
+        margin-top: 16px;
+    }
+
+    /* TABELA GENÉRICA */
+    table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 12px;       
+    }
+
+    /* CARDS */
+    .card-table td {
+        width: 50%;
+        border: 1px solid #cbd5e1;  
+        padding: 10px 12px;
+        background: #f8fafc;
+        vertical-align: top;
+    }
+    .card-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 12px;
+        table-layout: fixed;
+    }
+    .card-label {
+        font-size: 10px;    
+        text-transform: uppercase;
+        letter-spacing: .5px;
+        color: #475569;         
+        font-weight: bold;
+        margin-bottom: 5px;
+    }
+    .card-value {
+        font-size: 18px;     
+        font-weight: bold;
+        line-height: 1.2;
+    }
+    .card-sub {
+        font-size: 10px;     
+        color: #475569;       
+        margin-top: 4px;
+    }
+    .green  { color: #059669; }
+    .purple { color: #6d28d9; } 
+    .amber  { color: #b45309; } 
+    .red    { color: #b91c1c; } 
+
+    /* DUAS COLUNAS */
+    .two-col td {
+        width: 50%;
+        border: 1px solid #cbd5e1;
+        vertical-align: top;
+        padding: 0;
+    }
+    .two-col td + td { border-left: 2px solid #94a3b8; }
+
+    /* DISTRIBUIÇÃO */
+    .dist-td {
+        padding: 10px 12px;
+        border-bottom: 1px solid #cbd5e1;
+        font-size: 12px;
+        border-right: 1px solid #e2e8f0;     
+    }
+    .dist-table tr:last-child .dist-td { border-bottom: none; }
+
+    /* HISTORIAL */
+    .hist-table thead th {
+        background: #334155;
+        color: #fff;
+        padding: 10px 10px;
+        text-align: left;
+        font-size: 11px;
+        font-weight: bold;
+        border-right: 1px solid #475569;
+    }
+    .hist-table tbody tr:last-child td { border-bottom: none; }
+    .tr { text-align: right; }
+    .hist-table thead th:last-child {
+        border-right: none;
+    }
+    .hist-table tbody td:last-child {
+        border-right: none;
+    }
+    .hist-table tbody tr:nth-child(even) td {
+        background: #f8fafc;
+    }
+    .hist-table tbody tr:last-child td {
+       border-bottom: none;
+    }
+    /* RODAPÉ */
+    .pdf-footer {
+        margin-top: 24px;
+        padding-top: 10px;
+        border-top: 1px solid #cbd5e1;
+        font-size: 10px;       
+        color: #64748b;
+    }
+    .hist-table {
+        table-layout: fixed;
+        width: 100%;
+        border: 1px solid #cbd5e1;
+    }
+
+    .hist-table tbody td {
+        overflow: hidden;
+        word-wrap: break-word;
+        padding: 9px 10px;
+        border-bottom: 1px solid #cbd5e1;
+        border-right: 1px solid #e2e8f0;
+        color: #0f172a;
+        font-size: 12px;
+        line-height: 1.5;
+    }
+
+    .dist-table {
+        table-layout: fixed;
+        width: 100%;
+        border: 1px solid #cbd5e1;
+    }
+    @page { size: A4 portrait; margin: 1.5cm; }
+    .two-col {
+        margin-bottom: 16px;
+    }
+    .section-dist {
+        page-break-before: always;
+    }
+    </style>
+</head>
+<body>
+
+  <!-- HEADER -->
+  <div class="pdf-header">
+    <div class="pdf-brand">VehicleMaint</div>
+    <div class="pdf-title">Estatísticas</div>
+    <div class="pdf-sub">
+      {{ vehicle.marca }} {{ vehicle.modelo }}
+      {% if vehicle.matricula %} · {{ vehicle.matricula }}{% endif %}
+      · {{ "{:,.0f}".format(km_atual).replace(",", " ") }} km
+    </div>
+    <div class="pdf-date">Gerado em {{ hoje }}</div>
+  </div>
+
+  <!-- RESUMO GERAL -->
+  <div class="section-title">Resumo Geral</div>
+  <table class="card-table">
+    <tr>
+      <td>
+        <div class="card-label">Total Gasto</div>
+        <div class="card-value green">{{ "%.2f"|format(total_gasto) }} €</div>
+        <div class="card-sub">combustível + manutenções</div>
+      </td>
+      <td>
+        <div class="card-label">Custo por km</div>
+        <div class="card-value">
+          {% if custo_por_km %}{{ "%.2f"|format(custo_por_km) }} €
+          {% else %}—{% endif %}
+        </div>
+        <div class="card-sub">euros por km rodado</div>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <div class="card-label">Média Mensal</div>
+        <div class="card-value">
+          {% if custo_medio_mes %}{{ "%.2f"|format(custo_medio_mes) }} €
+          {% else %}—{% endif %}
+        </div>
+        <div class="card-sub">custo médio por mês</div>
+      </td>
+      <td>
+        <div class="card-label">Abastecimentos</div>
+        <div class="card-value purple">{{ num_abastecimentos }}</div>
+        <div class="card-sub">
+          {{ "%.1f"|format(total_litros) }} L ·
+          {{ "%.2f"|format(total_gasto_fuel) }} €
+        </div>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <div class="card-label">Manutenções</div>
+        <div class="card-value amber">{{ num_manutencoes }}</div>
+        <div class="card-sub">{{ "%.2f"|format(total_gasto_maint) }} € total</div>
+      </td>
+      <td></td>
+    </tr>
+  </table>
+
+  <!-- DETALHE -->
+<div class="section-title">Detalhe</div>
+<table class="two-col">
+  <tr>
+    <td style="width:50%;border:1px solid #e2e8f0;vertical-align:top;padding:0;">
+      <div style="font-size:9px;font-weight:bold;text-transform:uppercase;
+                  color:#475569;padding:12px 12px;border-bottom:2px solid #00c48c;
+                  background:#f8fafc;">
+        Combustível
+      </div>
+      <table style="width:100%;border-collapse:collapse;table-layout:fixed;">
+        <colgroup>
+            <col style="width:55%;">
+            <col style="width:45%;">
+        </colgroup>
+        <tr style="border-bottom:1px solid #f1f5f9;">
+          <td style="padding:10px 12px;color:#64748b;font-size:12px;">Total gasto</td>
+          <td style="padding:10px 12px;text-align:right;font-weight:bold;
+                     color:#7c3aed;font-size:12px;">
+            {{ "%.2f"|format(total_gasto_fuel) }} €
+          </td>
+        </tr>
+        <tr style="border-bottom:1px solid #f1f5f9;">
+          <td style="padding:10px 12px;color:#64748b;font-size:12px;">Total de litros</td>
+          <td style="padding:10px 12px;text-align:right;font-weight:bold;font-size:12px;">
+            {{ "%.1f"|format(total_litros) }} L
+          </td>
+        </tr>
+        <tr style="border-bottom:1px solid #f1f5f9;">
+          <td style="padding:10px 12px;color:#64748b;font-size:12px;">Preço médio/L</td>
+          <td style="padding:10px 12px;text-align:right;font-weight:bold;font-size:12px;">
+            {% if preco_medio_litro %}{{ "%.3f"|format(preco_medio_litro) }} €
+            {% else %}—{% endif %}
+          </td>
+        </tr>
+        <tr style="border-bottom:1px solid #f1f5f9;">
+          <td style="padding:10px 12px;color:#64748b;font-size:12px;">Consumo médio</td>
+          <td style="padding:10px 12px;text-align:right;font-weight:bold;font-size:12px;">
+            {% if media_consumo %}{{ "%.1f"|format(media_consumo) }} L/100km
+            {% else %}—{% endif %}
+          </td>
+        </tr>
+        <tr style="border-bottom:1px solid #f1f5f9;">
+          <td style="padding:10px 12px;color:#64748b;font-size:12px;">Eficiência</td>
+          <td style="padding:10px 12px;text-align:right;font-weight:bold;font-size:12px;">
+            {% if km_por_litro %}{{ "%.1f"|format(km_por_litro) }} km/L
+            {% else %}—{% endif %}
+          </td>
+        </tr>
+        <tr style="border-bottom:1px solid #f1f5f9;">
+          <td style="padding:10px 12px;color:#64748b;font-size:12px;">Melhor consumo</td>
+          <td style="padding:10px 12px;text-align:right;font-weight:bold;
+                     color:#059669;font-size:12px;">
+            {% if melhor_consumo %}{{ "%.1f"|format(melhor_consumo) }} L/100km
+            {% else %}—{% endif %}
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:10px 12px;color:#64748b;font-size:12px;">Pior consumo</td>
+          <td style="padding:10px 12px;text-align:right;font-weight:bold;
+                     color:#dc2626;font-size:12px;">
+            {% if pior_consumo %}{{ "%.1f"|format(pior_consumo) }} L/100km
+            {% else %}—{% endif %}
+          </td>
+        </tr>
+      </table>
+    </td>
+
+    <td style="width:50%;border:1px solid #e2e8f0;vertical-align:top;padding:0;">
+      <div style="font-size:9px;font-weight:bold;text-transform:uppercase;
+                  color:#475569;padding:12px 12px;border-bottom:2px solid #00c48c;
+                  background:#f8fafc;">
+        Manutenções
+      </div>
+      <table style="width:100%;border-collapse:collapse;table-layout:fixed;">
+        <colgroup>
+          <col style="width:55%;">
+          <col style="width:45%;">
+        </colgroup>
+        <tr style="border-bottom:1px solid #f1f5f9;">
+          <td style="padding:10px 12px;color:#64748b;font-size:12px;">Total gasto</td>
+          <td style="padding:10px 12px;text-align:right;font-weight:bold;
+                     color:#d97706;font-size:12px;">
+            {{ "%.2f"|format(total_gasto_maint) }} €
+          </td>
+        </tr>
+        <tr style="border-bottom:1px solid #f1f5f9;">
+          <td style="padding:10px 12px;color:#64748b;font-size:12px;">Nº de manutenções</td>
+          <td style="padding:10px 12px;text-align:right;font-weight:bold;font-size:12px;">
+            {{ num_manutencoes }}
+          </td>
+        </tr>
+        <tr style="border-bottom:1px solid #f1f5f9;">
+          <td style="padding:10px 12px;color:#64748b;font-size:12px;">Intervalo médio</td>
+          <td style="padding:10px 12px;text-align:right;font-weight:bold;font-size:12px;">
+            {% if intervalo_medio_km %}
+              {{ "{:,.0f}".format(intervalo_medio_km).replace(",", " ") }} km
+            {% else %}—{% endif %}
+          </td>
+        </tr>
+        <tr style="border-bottom:1px solid #f1f5f9;">
+          <td style="padding:10px 12px;color:#64748b;font-size:12px;">Mais cara</td>
+          <td style="padding:10px 12px;text-align:right;font-weight:bold;
+                     color:#dc2626;font-size:12px;">
+            {% if maint_mais_cara %}
+              {{ "%.2f"|format(maint_mais_cara.custo|float) }} € —
+              {{ maint_mais_cara.nome or
+                 (maint_mais_cara.plan.nome if maint_mais_cara.plan else '') }}
+            {% else %}—{% endif %}
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:10px 12px;color:#64748b;font-size:12px;">Última manutenção</td>
+          <td style="padding:10px 12px;text-align:right;font-weight:bold;font-size:12px;">
+            {% if manutencoes %}
+              {{ manutencoes[-1].data.strftime('%d/%m/%Y') }}
+            {% else %}—{% endif %}
+          </td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+</table>
+
+    <!-- DISTRIBUIÇÃO -->
+    {% if total_gasto > 0 %}
+    <div class="section-title section-dist">Distribuição de Custos</div>
+    <table class="dist-table">
+    <colgroup>
+        <col style="width:50%;">
+        <col style="width:25%;">
+        <col style="width:25%;">
+    </colgroup>
+    <tr>
+        <td class="dist-td">Abastecimentos</td>
+        <td class="dist-td" style="text-align:right;font-weight:bold;color:#6d28d9;">
+        {{ "%.2f"|format(total_gasto_fuel) }} €
+        </td>
+        <td class="dist-td" style="text-align:right;font-weight:bold;color:#0f172a;">
+        {{ "%.0f"|format(total_gasto_fuel / total_gasto * 100) }}%
+        </td>
+    </tr>
+    <tr>
+        <td class="dist-td">Manutenções</td>
+        <td class="dist-td" style="text-align:right;font-weight:bold;color:#b45309;">
+        {{ "%.2f"|format(total_gasto_maint) }} €
+        </td>
+        <td class="dist-td" style="text-align:right;font-weight:bold;color:#0f172a;">
+        {{ "%.0f"|format(total_gasto_maint / total_gasto * 100) }}%
+        </td>
+    </tr>
+    <tr>
+        <td class="dist-td" style="font-weight:bold;font-size:13px;">Total</td>
+        <td class="dist-td" style="text-align:right;font-weight:bold;
+                                    color:#059669;font-size:13px;">
+        {{ "%.2f"|format(total_gasto) }} €
+        </td>
+        <td class="dist-td" style="text-align:right;font-weight:bold;
+                                    color:#0f172a;font-size:13px;">
+        100%
+        </td>
+    </tr>
+    </table>
+    {% endif %}
+
+  <!-- ABASTECIMENTOS -->
+  {% if fuels %}
+  <div class="section-title">Abastecimentos</div>
+  <table class="hist-table">
+    <colgroup>
+      <col style="width:14%;">  <!-- Data -->
+      <col style="width:18%;">  <!-- Odómetro -->
+      <col style="width:10%;">  <!-- Litros -->
+      <col style="width:14%;">  <!-- Custo -->
+      <col style="width:14%;">  <!-- €/L -->
+      <col style="width:30%;">  <!-- Local -->
+  </colgroup>
+    <thead>
+      <tr>
+        <th>Data</th>
+        <th class="tr">Odómetro</th>
+        <th class="tr">Litros</th>
+        <th class="tr">Custo</th>
+        <th class="tr">€/L</th>
+        <th>Local</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for f in fuels|reverse|list %}
+      <tr>
+        <td>{{ f.data.strftime('%d/%m/%Y') if f.data else '—' }}</td>
+        <td class="tr">
+          {{ "{:,.0f}".format(f.km).replace(",", " ") if f.km else '—' }} km
+        </td>
+        <td class="tr">
+          {{ "%.1f"|format(f.litros|float) if f.litros else '—' }} L
+        </td>
+        <td class="tr" style="color:#7c3aed;font-weight:bold;">
+          {{ "%.2f"|format(f.custo_total|float) if f.custo_total else '—' }} €
+        </td>
+                <td class="tr">
+          {% if f.litros and f.custo_total %}
+            {{ "%.2f"|format(f.custo_total|float / f.litros|float) }} €
+          {% else %}—{% endif %}
+        </td>
+        <td>{{ f.local or '—' }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+
+  <!-- MANUTENÇÕES -->
+  {% if manutencoes %}
+  <div class="section-title">Histórico de Manutenções</div>
+  <table class="hist-table">
+    <colgroup>
+        <col style="width:13%;">  <!-- Data -->
+        <col style="width:16%;">  <!-- Odómetro -->
+        <col style="width:30%;">  <!-- Tipo — mais largo -->
+        <col style="width:13%;">  <!-- Custo -->
+        <col style="width:28%;">  <!-- Notas -->
+    </colgroup>
+    <thead>
+      <tr>
+        <th>Data</th>
+        <th class="tr">Odómetro</th>
+        <th>Tipo</th>
+        <th class="tr">Custo</th>
+        <th>Notas</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for m in manutencoes|reverse|list %}
+      <tr>
+        <td>{{ m.data.strftime('%d/%m/%Y') if m.data else '—' }}</td>
+        <td class="tr">
+          {{ "{:,.0f}".format(m.km).replace(",", " ") if m.km else '—' }} km
+        </td>
+        <td>{{ m.nome or (m.plan.nome if m.plan else '—') }}</td>
+        <td class="tr" style="color:#d97706;font-weight:bold;">
+          {% if m.custo %}{{ "%.2f"|format(m.custo|float) }} €
+          {% else %}—{% endif %}
+        </td>
+        <td style="color:#64748b;">{{ m.notas or '—' }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+
+  <!-- RODAPÉ -->
+  <div class="pdf-footer">
+    VehicleMaint · Relatório gerado em {{ hoje }} ·
+    {{ vehicle.marca }} {{ vehicle.modelo }}
+    {% if vehicle.matricula %} · {{ vehicle.matricula }}{% endif %}
+  </div>
+
+</body>
+</html>

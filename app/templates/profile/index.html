@@ -1,0 +1,253 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="container">
+  <div class="breadcrumb">
+    <span>Menu Utilizador</span>
+    <span>›</span>
+    <span class="cur">Editar Perfil</span>
+  </div>
+
+  <div class="page-header">
+    <h1>Editar Perfil</h1>
+    <div class="page-desc">Atualize as suas informações pessoais e preferências de conta</div>
+  </div>
+
+  {% if error %}
+  <div data-flash class="alert-box error">⚠️ {{ error }}</div>
+  {% endif %}
+  {% if success %}
+  <div data-flash class="alert-box success">✅ {{ success }}</div>
+  {% endif %}
+
+  <form method="POST">
+    <input type="hidden" name="action" value="update">
+
+    <div class="form-card">
+      <div class="section-title">
+        <span class="section-icon">👤</span>
+        INFORMAÇÕES PESSOAIS
+      </div>
+      <div class="form-grid">
+        <div class="form-group full">
+          <label>Nome Completo <span class="required">*</span></label>
+          <input type="text" name="nome" value="{{ user.nome }}" required>
+        </div>
+        <div class="form-group full">
+          <label>Email</label>
+          <input type="email" value="{{ user.email }}" disabled>
+          <div class="input-hint">O email não pode ser alterado. Contacte o suporte se necessário.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="form-card">
+      <div class="section-title">
+        <span class="section-icon">🔒</span>
+        SEGURANÇA
+      </div>
+      <div class="info-box">
+        <div class="info-box-title">ℹ️ Alteração de Palavra-passe</div>
+        <div class="info-box-text">Deixe os campos em branco se não pretender alterar a palavra-passe.</div>
+      </div>
+      <div class="form-grid">
+        <div class="form-group full">
+          <label>Palavra-passe Atual</label>
+          <input type="password" name="current_password" placeholder="Introduza a palavra-passe atual">
+        </div>
+        <div class="form-group">
+          <label>Nova Palavra-passe</label>
+          <input type="password" name="new_password" placeholder="Mínimo 6 caracteres" minlength="6" maxlength="15">
+          <div class="input-hint">A palavra-passe deve ter no mínimo 6 e no máximo 15 caracteres</div>
+        </div>
+        <div class="form-group">
+          <label>Confirmar Nova Palavra-passe</label>
+          <input type="password" name="confirm_password" placeholder="Repita a nova palavra-passe" minlength="6" maxlength="15">
+        </div>
+      </div>
+    </div>
+
+    <div class="form-actions">
+      <a href="{{ url_for('dashboard.index') }}" class="btn btn-secondary">Cancelar</a>
+      <button type="submit" class="btn btn-primary">Guardar Alterações</button>
+    </div>
+  </form>
+
+  <div class="form-card" style="margin-top:20px">
+    <div class="section-title">
+      <span class="section-icon">⚠️</span>
+      ZONA DE PERIGO
+    </div>
+    <div class="warning-box">
+      <div class="warning-box-title">⚠️ Eliminar Conta</div>
+      <div class="warning-box-text">
+        <strong>Esta ação é permanente e não pode ser revertida.</strong> Todos os seus veículos, planos de manutenção e dados serão eliminados.
+      </div>
+    </div>
+    <button type="button" class="btn btn-danger" onclick="abrirModalEliminarConta()">
+      Eliminar Conta
+    </button>
+  </div>
+</div>
+<!-- MODAL ELIMINAR CONTA -->
+<div id="modal-eliminar-conta" style="
+  display:none;position:fixed;inset:0;z-index:1000;
+  background:rgba(0,0,0,.65);backdrop-filter:blur(4px);
+  align-items:center;justify-content:center;">
+  <div style="
+    background:#12172a;border:1px solid #1e2740;border-radius:16px;
+    padding:32px;max-width:460px;width:90%;box-shadow:0 20px 60px rgba(0,0,0,.6);">
+
+    <h3 style="margin:0 0 16px;font-size:1.1rem;display:flex;align-items:center;gap:8px;">
+      ⚠️ Eliminar Conta
+    </h3>
+
+    <div style="background:#2a1a1a;border:1px solid #5c2020;border-radius:10px;padding:16px;margin-bottom:20px;">
+      <p style="margin:0 0 8px;color:#f87171;font-weight:700;">
+        ⚠️ Atenção — Esta ação é irreversível
+      </p>
+
+      {% if pendentes_enviadas > 0 or pendentes_recebidas > 0 %}
+      <div style="background:#1a1200;border:1px solid #b45309;border-radius:8px;
+                  padding:12px;margin-bottom:12px;">
+        <p style="margin:0 0 6px;color:#f59e0b;font-weight:700;font-size:.88rem;">
+          🔁 Tens transferências pendentes
+        </p>
+        <ul style="margin:0;padding-left:16px;color:#fcd34d;font-size:.84rem;line-height:1.8;">
+          {% if pendentes_enviadas > 0 %}
+          >
+            <strong>{{ pendentes_enviadas }}</strong>
+            pedido{{ 's' if pendentes_enviadas != 1 else '' }} enviado{{ 's' if pendentes_enviadas != 1 else '' }}
+            — {{ 'serão cancelados' if pendentes_enviadas != 1 else 'será cancelado' }} automaticamente
+          </li>
+          {% endif %}
+          {% if pendentes_recebidas > 0 %}
+          >
+            <strong>{{ pendentes_recebidas }}</strong>
+            pedido{{ 's' if pendentes_recebidas != 1 else '' }} recebido{{ 's' if pendentes_recebidas != 1 else '' }}
+            — {{ 'serão rejeitados' if pendentes_recebidas != 1 else 'será rejeitado' }} automaticamente
+          </li>
+          {% endif %}
+        </ul>
+      </div>
+      {% endif %}
+
+      <p style="margin:0 0 8px;color:#e2e8f0;font-size:.93rem;">
+        Ao eliminar a sua conta, serão permanentemente apagados:
+      </p>
+      <ul style="margin:0 0 8px;padding-left:18px;color:#94a3b8;font-size:.87rem;line-height:1.8;">
+        >Todos os seus <strong style="color:#e2e8f0">veículos</strong></li>
+        >Todos os <strong style="color:#e2e8f0">planos de manutenção</strong></li>
+        >Todo o <strong style="color:#e2e8f0">histórico de registos</strong></li>
+        >Todos os <strong style="color:#e2e8f0">abastecimentos</strong></li>
+      </ul>
+      <p style="margin:0;font-size:.85rem;color:#f87171;font-weight:600;">
+        Esta ação não pode ser desfeita.
+      </p>
+    </div>
+
+    <div style="margin-bottom:20px;">
+      <label style="display:block;font-size:.88rem;color:#94a3b8;margin-bottom:6px;">
+        Para confirmar, escreva <strong style="color:#fff">ELIMINAR</strong> no campo abaixo:
+      </label>
+      <input type="text" id="confirmar-texto"
+             placeholder="ELIMINAR"
+             oninput="verificarConfirmacao()"
+             style="
+               width:100%;box-sizing:border-box;
+               padding:10px 14px;border-radius:8px;
+               border:1px solid #2d3a55;background:#0d1120;
+               color:#fff;font-size:.95rem;outline:none;">
+    </div>
+
+    <div style="display:flex;gap:12px;justify-content:flex-end;">
+      <button type="button"
+              onclick="fecharModalEliminarConta()"
+              style="
+                padding:10px 20px;border-radius:8px;border:1px solid #2d3a55;
+                background:#1a2236;color:#e2e8f0;cursor:pointer;
+                font-size:.9rem;font-weight:600;">
+        Cancelar
+      </button>
+
+      <form method="POST" style="margin:0;">
+        <input type="hidden" name="action" value="delete">
+        <button type="submit" id="btn-confirmar-eliminar"
+                disabled
+                style="
+                  padding:10px 20px;border-radius:8px;border:none;
+                  background:#7f1d1d;color:#fca5a5;cursor:not-allowed;
+                  font-size:.9rem;font-weight:700;
+                  display:flex;align-items:center;gap:8px;
+                  transition:background .2s,color .2s;"
+                id="btn-confirmar-eliminar">
+          🗑️ Eliminar Conta
+        </button>
+      </form>
+    </div>
+
+  </div>
+</div>
+<script>
+setTimeout(() => {
+  document.querySelectorAll('[data-flash]').forEach(el => {
+    el.style.opacity = '0';
+    setTimeout(() => el.style.display = 'none', 500);
+  });
+}, 3000);
+function abrirModalEliminarConta() {
+  document.getElementById('confirmar-texto').value = '';
+  document.getElementById('btn-confirmar-eliminar').disabled = true;
+  document.getElementById('btn-confirmar-eliminar').style.background = '#7f1d1d';
+  document.getElementById('btn-confirmar-eliminar').style.color = '#fca5a5';
+  document.getElementById('btn-confirmar-eliminar').style.cursor = 'not-allowed';
+  document.getElementById('modal-eliminar-conta').style.display = 'flex';
+  setTimeout(() => document.getElementById('confirmar-texto').focus(), 100);
+}
+
+function fecharModalEliminarConta() {
+  document.getElementById('modal-eliminar-conta').style.display = 'none';
+}
+
+function verificarConfirmacao() {
+  const val = document.getElementById('confirmar-texto').value.trim();
+  const btn = document.getElementById('btn-confirmar-eliminar');
+  const ok = val === 'ELIMINAR';
+  btn.disabled = !ok;
+  btn.style.background   = ok ? '#dc2626' : '#7f1d1d';
+  btn.style.color        = ok ? '#fff'    : '#fca5a5';
+  btn.style.cursor       = ok ? 'pointer' : 'not-allowed';
+}
+
+/* Fechar ao clicar fora */
+document.getElementById('modal-eliminar-conta')
+  .addEventListener('click', function(e) {
+    if (e.target === this) fecharModalEliminarConta();
+  });
+
+/* Fechar com Escape */
+document.addEventListener('keydown', function(e) {
+  if (e.key === 'Escape') fecharModalEliminarConta();
+});
+document.addEventListener('DOMContentLoaded', function () {
+  document.querySelectorAll('form').forEach(function (form) {
+    form.addEventListener('submit', function (e) {
+      if (!form.checkValidity()) return;
+      const btn = form.querySelector('button[type="submit"]');
+      if (btn) {
+        btn.disabled = true;
+        btn.style.opacity = '0.6';
+        btn.style.cursor = 'not-allowed';
+        btn.dataset.originalText = btn.innerHTML;
+        btn.innerHTML = '⏳ A guardar...';
+        setTimeout(() => {
+          btn.disabled = false;
+          btn.style.opacity = '';
+          btn.style.cursor = '';
+          btn.innerHTML = btn.dataset.originalText;
+        }, 8000);
+      }
+    });
+  });
+});
+</script>
+{% endblock %}

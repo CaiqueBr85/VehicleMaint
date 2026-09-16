@@ -1,0 +1,298 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="dashboard-page">
+
+  {# ── HERO HEADER ── #}
+  <div class="dash-hero">
+    <div class="dash-hero-left">
+      <div class="dash-greeting">Olá, {{ user.nome.split()[0] }} 👋</div>
+      <div class="dash-date">{{ today_str }}</div>
+    </div>
+    <a href="{{ url_for('vehicles.add') }}" class="btn btn-primary">+ Novo Veículo</a>
+  </div>
+
+  {# ── STATS ── #}
+  <div class="dash-stats">
+    <div class="dash-stat">
+      <div class="dash-stat-icon">🚗</div>
+      <div class="dash-stat-body">
+        <div class="dash-stat-num">{{ vehicles|length }}</div>
+        <div class="dash-stat-label">Veículos</div>
+      </div>
+    </div>
+    <div class="dash-stat green">
+      <div class="dash-stat-icon">✅</div>
+      <div class="dash-stat-body">
+        <div class="dash-stat-num">{{ total_ok }}</div>
+        <div class="dash-stat-label">Em dia</div>
+      </div>
+    </div>
+    <div class="dash-stat orange">
+      <div class="dash-stat-icon">⏰</div>
+      <div class="dash-stat-body">
+        <div class="dash-stat-num">{{ total_warning }}</div>
+        <div class="dash-stat-label">Quase a vencer</div>
+      </div>
+    </div>
+    <div class="dash-stat red">
+      <div class="dash-stat-icon">⚠️</div>
+      <div class="dash-stat-body">
+        <div class="dash-stat-num">{{ total_critical }}</div>
+        <div class="dash-stat-label">Vencido</div>
+      </div>
+    </div>
+  </div>
+
+  {# ── VEÍCULOS ── #}
+  <div class="dash-section">
+    <div class="dash-section-header">
+      <h2 class="dash-section-title">Os Meus Veículos</h2>
+      <a href="{{ url_for('vehicles.list') }}" class="dash-link">Ver todos →</a>
+    </div>
+
+    <div class="dash-vehicles-grid">
+      {% for v in vehicles %}
+        {# Estado geral do veículo #}
+        {% set v_status = namespace(val="OK") %}
+        {% for plan in v.get_active_plans() %}
+          {% if plan.get_status() == "Vencida" %}{% set v_status.val = "Vencida" %}
+          {% elif plan.get_status() == "QuaseVencida" and v_status.val == "OK" %}{% set v_status.val = "QuaseVencida" %}
+          {% endif %}
+        {% endfor %}
+
+        {# Emoji por tipo #}
+        {% set tipo = (v.tipo or 'outro')|lower %}
+        {% if tipo == 'moto' %}{% set emoji = '🏍️' %}
+        {% elif tipo == 'carro' %}{% set emoji = '🚗' %}
+        {% elif tipo == 'suv' %}{% set emoji = '🚙' %}
+        {% elif tipo == 'carrinha' %}{% set emoji = '🛻' %}
+        {% elif tipo == 'camiao' %}{% set emoji = '🚛' %}
+        {% elif tipo == 'furgao' %}{% set emoji = '🚐' %}
+        {% else %}{% set emoji = '🚘' %}
+        {% endif %}
+
+        <div class="dash-vehicle-card {% if v_status.val == 'Vencida' %}border-red{% elif v_status.val == 'QuaseVencida' %}border-orange{% endif %}">
+
+          {# Header do card #}
+          <div class="dvc-header">
+            <div class="dvc-icon">{{ emoji }}</div>
+            <div class="dvc-info">
+              <div class="dvc-name">{{ v.marca }} {{ v.modelo }}</div>
+              <div class="dvc-plate">{{ v.matricula or '—' }}</div>
+            </div>
+            {% if v_status.val == "Vencida" %}
+              <span class="badge badge-expired">● Vencido</span>
+            {% elif v_status.val == "QuaseVencida" %}
+              <span class="badge badge-warning">● Atenção</span>
+            {% else %}
+              <span class="badge badge-ok">● OK</span>
+            {% endif %}
+          </div>
+
+          {# Stats rápidos #}
+          <div class="dvc-stats">
+            <div class="dvc-stat">
+              <div class="dvc-stat-label">Odómetro</div>
+              <div class="dvc-stat-value">{{ "{:,.0f}".format(v.get_odometer_current() or 0).replace(",", " ") }} km</div>
+            </div>
+            <div class="dvc-stat">
+              <div class="dvc-stat-label">Combustível</div>
+              <div class="dvc-stat-value">{{ v.combustivel or '—' }}</div>
+            </div>
+            <div class="dvc-stat">
+              <div class="dvc-stat-label">Ano</div>
+              <div class="dvc-stat-value">{{ v.ano or '—' }}</div>
+            </div>
+          </div>
+          {# Barras de manutenção #}
+          {% set active_plans = vehicles_plans[v.id] %}
+          {% set total_plans = active_plans|length %}
+          {% if total_plans == 0 %}
+            <div class="dvc-no-plans">Sem planos de manutenção</div>
+          {% else %}
+            <div class="dvc-bars">
+              {% for plan in active_plans[:2] %}
+                {% set status = plan.get_status() %}
+                {% set next_date, next_km, date_is_estimate = plan.calculate_next_due() %}
+                {% set current_km = v.get_odometer_current() or 0 %}
+                {% set daily_avg = v.get_daily_avg_km() or 20 %}
+
+                {% if next_km is not none %}
+                  {% set km_restantes = next_km - current_km %}
+                {% else %}
+                  {% set km_restantes = None %}
+                {% endif %}
+
+                {% set perc_ns = namespace(km=None, date=None, final=0) %}
+
+                {# Progresso por km #}
+                {% if next_km is not none and plan.ultimo_km is not none and next_km > plan.ultimo_km %}
+                  {% set perc_ns.km = (((current_km - plan.ultimo_km) * 100.0) / (next_km - plan.ultimo_km))|int %}
+                  {% if perc_ns.km < 0 %}{% set perc_ns.km = 0 %}{% endif %}
+                  {% if perc_ns.km > 100 %}{% set perc_ns.km = 100 %}{% endif %}
+                {% elif next_km is not none and current_km >= next_km %}
+                  {% set perc_ns.km = 100 %}
+                {% endif %}
+
+                {# Progresso por data #}
+                {% if next_date and plan.ultimo_data and next_date > plan.ultimo_data %}
+                  {% set dias_total = (next_date - plan.ultimo_data).days %}
+                  {% set dias_passados = (hoje_dt - plan.ultimo_data).days %}
+                  {% if dias_total > 0 %}
+                    {% set perc_ns.date = ((dias_passados * 100.0) / dias_total)|int %}
+                    {% if perc_ns.date < 0 %}{% set perc_ns.date = 0 %}{% endif %}
+                    {% if perc_ns.date > 100 %}{% set perc_ns.date = 100 %}{% endif %}
+                  {% endif %}
+                {% elif next_date and hoje_dt >= next_date %}
+                  {% set perc_ns.date = 100 %}
+                {% endif %}
+
+                {# Escolher o critério mais avançado #}
+                {% if perc_ns.km is not none and perc_ns.date is not none %}
+                  {% set perc_ns.final = [perc_ns.km, perc_ns.date]|max %}
+                {% elif perc_ns.km is not none %}
+                  {% set perc_ns.final = perc_ns.km %}
+                {% elif perc_ns.date is not none %}
+                  {% set perc_ns.final = perc_ns.date %}
+                {% else %}
+                  {% set perc_ns.final = 0 %}
+                {% endif %}
+
+                {% set pct = perc_ns.final %}
+
+                {% if status == 'Vencida' %}
+                  {% set fill = 'background:#ef4444;box-shadow:0 0 6px rgba(239,68,68,.4)' %}
+                {% elif status == 'QuaseVencida' %}
+                  {% set fill = 'background:linear-gradient(90deg,#22c55e,#eab308,#ef4444)' %}
+                {% else %}
+                  {% set fill = 'background:#22c55e' %}
+                {% endif %}
+
+                <div class="dvc-bar-item">
+                  <div class="dvc-bar-top">
+                    <span class="dvc-bar-name">{{ plan.nome }}</span>
+                    <span class="dvc-bar-km {% if status == 'Vencida' %}text-red{% elif status == 'QuaseVencida' %}text-orange{% endif %}">
+                      {% if km_restantes is not none %}
+                        {% if km_restantes > 0 %}
+                          Faltam {{ "{:,.0f}".format(km_restantes).replace(",", " ") }} km
+                        {% else %}
+                          Vencido há {{ "{:,.0f}".format(-km_restantes).replace(",", " ") }} km
+                        {% endif %}
+                        {% if next_date %}
+                          <span class="dvc-bar-date-est">ou {{ "Previsto " if date_is_estimate }}{{ next_date.strftime('%d/%m/%Y') }}</span>
+                        {% endif %}
+                      {% elif next_date %}
+                        {% if date_is_estimate %}<span class="dvc-bar-date-est">Previsto</span>{% endif %}
+                        {{ next_date.strftime('%d/%m/%Y') }}
+                      {% else %}
+                        Sem registos
+                      {% endif %}
+                    </span>
+                  </div>
+                  <div class="dvc-bar-track"><div class="dvc-bar-fill" style="width:{{ pct }}%;{{ fill }}"></div></div>
+                </div>
+              {% endfor %}
+              {% if total_plans > 2 %}
+                <div class="dvc-more-plans">+ {{ total_plans - 2 }} plano(s) mais</div>
+              {% endif %}
+            </div>
+          {% endif %}
+
+          <a href="{{ url_for('vehicles.detail', vehicle_id=v.id) }}" class="dvc-btn">Ver detalhes →</a>
+          </div>
+          {% endfor %}
+
+      {# Card de adicionar veículo #}
+      <a href="{{ url_for('vehicles.add') }}" class="dash-add-card">
+        <div class="dash-add-icon">+</div>
+        <div class="dash-add-text">Adicionar veículo</div>
+      </a>
+    </div>
+  </div>
+
+  {# ── DUAS COLUNAS: PRÓXIMAS MANUTENÇÕES + ATIVIDADE RECENTE ── #}
+  <div class="dash-two-col">
+
+    {# Próximas Manutenções #}
+    <div class="dash-card">
+      <div class="dash-card-header">
+        <h2 class="dash-section-title">🔧 Próximas Manutenções</h2>
+      </div>
+      <div class="dash-upcoming-list">
+        {% for item in upcoming %}
+          <div class="dash-upcoming-item">
+            <div class="dash-upcoming-dot
+              {% if item.status == 'Vencida' %}red
+              {% elif item.status == 'QuaseVencida' %}orange
+              {% else %}green{% endif %}">
+            </div>
+            <div class="dash-upcoming-info">
+              <div class="dash-upcoming-name">{{ item.plan.nome }}</div>
+              <div class="dash-upcoming-vehicle">
+                {{ item.vehicle.marca }} {{ item.vehicle.modelo }}
+                {% if item.vehicle.matricula %}
+                  · <span class="dash-plate-small">{{ item.vehicle.matricula }}</span>
+                {% endif %}
+              </div>
+            </div>
+            <div class="dash-upcoming-meta">
+              {% if item.next_km %}
+                <div class="dash-upcoming-km">{{ "{:,.0f}".format(item.next_km).replace(",", " ") }} km</div>
+              {% endif %}
+              {% if item.status == 'Vencida' %}
+                <div class="dash-upcoming-status red">▲ Vencido</div>
+              {% elif item.status == 'QuaseVencida' %}
+                <div class="dash-upcoming-status orange">⚠ Atenção</div>
+                {% if item.next_date %}
+                  <div class="dash-upcoming-status orange" style="opacity:0.7;font-size:0.8em;">{{ item.next_date.strftime('%d/%m/%Y') }}</div>
+                {% endif %}
+              {% elif item.next_date %}
+                <div class="dash-upcoming-status green">{{ item.next_date.strftime('%d/%m/%Y') }}</div>
+              {% endif %}
+            </div>
+          </div>
+        {% else %}
+          <div class="dash-empty">Sem manutenções urgentes.</div>
+        {% endfor %}
+      </div>
+    </div>
+
+    {# Atividade Recente #}
+    <div class="dash-card">
+      <div class="dash-card-header">
+        <h2 class="dash-section-title">🕘 Atividade Recente</h2>
+      </div>
+      <div class="dash-activity-list">
+        {% for item in recent_records %}
+          <div class="dash-activity-item">
+            <div class="dash-activity-icon">🔧</div>
+            <div class="dash-activity-info">
+              <div class="dash-activity-name">
+                {% if item.plan.nome != "Manual" %}{{ item.plan.nome }}
+                {% else %}{{ item.record.nome }}
+                {% endif %}
+              </div>
+              <div class="dash-activity-vehicle">
+                {{ item.vehicle.marca }} {{ item.vehicle.modelo }}
+                {% if item.vehicle.matricula %}
+                  · <span class="dash-plate-small">{{ item.vehicle.matricula }}</span>
+                {% endif %}
+              </div>
+            </div>
+            <div class="dash-activity-meta">
+              <div class="dash-activity-km">{{ "{:,.0f}".format(item.record.km).replace(",", " ") }} km</div>
+              <div class="dash-activity-date">{{ item.record.data.strftime('%d/%m/%Y') }}</div>
+              {% if item.record.custo %}
+                <div class="dash-activity-cost">{{ "%.2f"|format(item.record.custo) }} €</div>
+              {% endif %}
+            </div>
+          </div>
+        {% else %}
+          <div class="dash-empty">Sem atividade recente.</div>
+        {% endfor %}
+      </div>
+    </div>
+
+  </div>
+</div>
+{% endblock %}

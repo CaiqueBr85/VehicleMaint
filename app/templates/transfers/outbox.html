@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}Pedidos Enviados{% endblock %}
+
+{% block content %}
+<div class="admin-page">
+
+  <div class="admin-header">
+    <div>
+      <div class="breadcrumb">
+        <a href="{{ url_for('vehicles.list') }}">Veículos</a>
+        <span>›</span>
+        <span class="cur">Transferência Enviadas</span>
+      </div>
+      <h1>📤 Transferências Enviadas</h1>
+      <p>Pedidos de transferência que fizeste</p>
+    </div>
+    <a href="{{ url_for('transfers.inbox') }}" class="btn btn-secondary">
+      📥 Ver Recebidos
+    </a>
+  </div>
+
+  <div class="admin-section">
+    {% if pedidos %}
+    <div class="data-table-wrap">
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Veículo</th>
+              <th>Para</th>
+              <th>Data envio</th>
+              <th>Nota</th>
+              <th>Estado</th>
+              <th>Ação</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for tr in pedidos %}
+            <tr>
+              <td>
+                <strong>{{ tr.vehicle.marca }} {{ tr.vehicle.modelo }}</strong>
+                <span class="td-mono">{{ tr.vehicle.matricula }}</span>
+              </td>
+              <td>
+                {% if tr.destinatario %}
+                  {{ tr.destinatario.nome }}
+                {% else %}
+                  <span style="color:#5a6478;font-style:italic;">(conta eliminada)</span>
+                {% endif %}
+              </td>
+              <td class="td-muted">{{ tr.criado_em.strftime('%d/%m/%Y %H:%M') }}</td>
+              <td class="td-muted">{{ tr.mensagem or '—' }}</td>
+              <td>
+                {% if tr.estado.value == 'pendente' %}
+                  <span class="badge badge-pending">Pendente</span>
+                {% elif tr.estado.value == 'aceite' %}
+                  <span class="badge badge-ok">Aceite</span>
+                {% else %}
+                  <span class="badge badge-expired">Rejeitado</span>
+                {% endif %}
+              </td>
+              <td>
+                {% if tr.estado.value == 'pendente' %}
+                <form method="POST" action="{{ url_for('transfers.cancelar', tr_id=tr.id) }}">
+                  <button type="submit" class="btn-table-edit"
+                          onclick="return confirm('Cancelar este pedido?')">
+                    🗑 Cancelar
+                  </button>
+                </form>
+                {% else %}
+                  <span class="td-muted">—</span>
+                {% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    {% else %}
+    <div class="data-table-wrap">
+      <div class="table-empty">Ainda não fizeste nenhum pedido de transferência.</div>
+    </div>
+    {% endif %}
+  </div>
+
+</div>
+{% endblock %}

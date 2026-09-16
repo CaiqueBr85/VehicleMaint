@@ -1,0 +1,94 @@
+{% extends "base_auth.html" %}
+{% block content %}
+
+<div class="main">
+  <div class="auth-wrap">
+    <div class="auth-logo">
+      <div class="auth-logo-brand"><span class="auth-logo-dot"></span>VehicleMaint</div>
+      <div class="auth-logo-sub">Gestão inteligente de manutenção de veículos</div>
+    </div>
+    <div class="auth-card">
+      <div class="auth-title">Iniciar Sessão</div>
+      <div class="auth-sub">Bem-vindo de volta! Introduza as suas credenciais.</div>
+
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          {% for category, message in messages %}
+            {% if category == 'success' %}
+            <div data-flash style="background:rgba(0,229,160,.1);border:1px solid rgba(0,229,160,.3);
+                        border-radius:10px;padding:12px 16px;margin-bottom:18px;
+                        font-size:.88rem;color:#00e5a0;display:flex;align-items:center;gap:8px;
+                        transition:opacity .5s;">
+              {{ message }}
+            </div>
+            {% elif category == 'error' %}
+            <div data-flash style="background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.3);
+                        border-radius:10px;padding:12px 16px;margin-bottom:18px;
+                        font-size:.88rem;color:#ef4444;display:flex;align-items:center;gap:8px;
+                        transition:opacity .5s;">
+              ⚠️ {{ message }}
+            </div>
+            {% endif %}
+          {% endfor %}
+        {% endif %}
+      {% endwith %}
+
+      {% if error %}
+      <div data-flash style="background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.3);
+                  border-radius:10px;padding:12px 16px;margin-bottom:18px;
+                  font-size:.88rem;color:#ef4444;">
+        ⚠️ {{ error }}
+      </div>
+      {% endif %}
+
+      <form method="POST">
+        <div class="form-group">
+          <label>Email <span class="required">*</span></label>
+          <input type="email" name="email" maxlength="100" placeholder="caique@email.com" required>
+        </div>
+        <div class="form-group">
+          <div class="form-row">
+            <label>Palavra-passe <span class="required">*</span></label>
+            <a href="{{ url_for('auth.forgot_password') }}" class="forgot">Esqueceu a palavra-passe?</a>
+          </div>
+          <input type="password" name="password" maxlength="15" minlength="6" placeholder="A sua palavra-passe" required>
+        </div>
+        <button type="submit" class="btn-full">Entrar</button>
+      </form>
+      <div class="divider">ou</div>
+      <div class="auth-footer">Não tem conta? <a href="{{ url_for('auth.register') }}">Criar conta gratuita</a></div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+setTimeout(() => {
+  document.querySelectorAll('[data-flash]').forEach(el => {
+    el.style.opacity = '0';
+    setTimeout(() => el.style.display = 'none', 500);
+  });
+}, 3000);
+document.addEventListener('DOMContentLoaded', function () {
+  document.querySelectorAll('form').forEach(function (form) {
+    form.addEventListener('submit', function (e) {
+      if (!form.checkValidity()) return;
+      const btn = form.querySelector('button[type="submit"]');
+      if (btn) {
+        btn.disabled = true;
+        btn.style.opacity = '0.6';
+        btn.style.cursor = 'not-allowed';
+        btn.dataset.originalText = btn.innerHTML;
+        btn.innerHTML = '⏳ A entrar...';
+        setTimeout(() => {
+          btn.disabled = false;
+          btn.style.opacity = '';
+          btn.style.cursor = '';
+          btn.innerHTML = btn.dataset.originalText;
+        }, 8000);
+      }
+    });
+  });
+});
+</script>
+{% endblock %}

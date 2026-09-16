@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>{% block title %}VehicleMaint{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/main.css') }}">
+  <!-- PWA -->
+  <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
+  <meta name="theme-color" content="#00e5a0">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="VehicleMaint">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/icon-192.png') }}">
+  <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='icons/icon-32.png') }}">
+  <link rel="icon" type="image/png" sizes="16x16" href="{{ url_for('static', filename='icons/icon-16.png') }}">
+  <link rel="shortcut icon" href="{{ url_for('static', filename='favicon.ico') }}">
+  {% block styles %}{% endblock %}
+  {% block head %}{% endblock %}
+</head>
+<body class="auth-body">
+
+  <nav>
+    <a href="{{ url_for('auth.index') }}" class="brand">
+      <img src="{{ url_for('static', filename='icons/icon-32.png') }}"
+          alt="VehicleMaint"
+          width="28" height="28"
+          style="border-radius: 6px;">
+      VehicleMaint
+    </a>
+    <div class="nav-auth">
+      {# Destaca o botão da página atual #}
+      <a href="{{ url_for('auth.register') }}"
+         class="btn-nav {% if request.endpoint == 'auth.register' %}primary{% else %}ghost{% endif %}">
+        Registar
+      </a>
+      <a href="{{ url_for('auth.login') }}"
+         class="btn-nav {% if request.endpoint == 'auth.login' %}primary{% else %}ghost{% endif %}">
+        Login
+      </a>
+    </div>
+  </nav>
+  {% block content %}{% endblock %}
+  <!-- Regista o service worker para funcionalidades PWA -->
+  <script>
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/sw.js')
+      .then(() => console.log('SW registado'))
+      .catch(e => console.error('SW erro:', e));
+  }
+</script>
+{% block scripts %}{% endblock %}
+</body>
+</html>
