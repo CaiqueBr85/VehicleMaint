@@ -9,8 +9,6 @@ A aplicação está disponível para experimentar através do seguinte link:
 
 🌐 **[VehicleMaint – Aceder à aplicação](https://vehiclemaint.pythonanywhere.com/)**
 
-[![Website](https://img.shields.io/website?url=https%3A%2F%2Fvehiclemaint.pythonanywhere.com%2F&label=Website)](https://vehiclemaint.pythonanywhere.com/)
-
 ## Funcionalidades
 - Registo e gestão de utilizadores.
 - Adição e edição de veículos.
